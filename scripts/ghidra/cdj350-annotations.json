@@ -402,6 +402,42 @@
         {
           "address": "0c00920e",
           "name": "ring_played_count"
+        },
+        {
+          "address": "0c0b047c",
+          "name": "db_publish_results"
+        },
+        {
+          "address": "0c107712",
+          "name": "db_cursor_next"
+        },
+        {
+          "address": "0c107786",
+          "name": "db_row_column"
+        },
+        {
+          "address": "0c10753c",
+          "name": "db_cursor_close"
+        },
+        {
+          "address": "0c07f49c",
+          "name": "edbmalloc"
+        },
+        {
+          "address": "0c07f508",
+          "name": "edbfree"
+        },
+        {
+          "address": "0c0af370",
+          "name": "db_results_key_matches"
+        },
+        {
+          "address": "0c0c9e10",
+          "name": "browse_show_level"
+        },
+        {
+          "address": "0c0c985e",
+          "name": "browse_enter_item"
         }
       ],
       "labels": [
@@ -892,6 +928,26 @@
         {
           "address": "0c1ab7d4",
           "name": "beat_module_started"
+        },
+        {
+          "address": "0cd485c0",
+          "name": "browse_level_by_source"
+        },
+        {
+          "address": "0cd48598",
+          "name": "browse_cursor_stack"
+        },
+        {
+          "address": "0c9b8198",
+          "name": "browse_cursor_by_source"
+        },
+        {
+          "address": "0c017782",
+          "name": "shell_handler_cave_start"
+        },
+        {
+          "address": "0c1399ec",
+          "name": "shell_command_table"
         }
       ],
       "comments": [
@@ -1268,7 +1324,7 @@
         {
           "address": "0c0afa30",
           "type": "PLATE",
-          "text": "finish_results(results): with sort byte +4 set, pushes the row indices through a heap ordered by the comparator in pool 0x0C0AFAB4 (0x0C0AF72E: results, row a, row b) into the index at +0x2C. Called by bsr; browse (CDJ-350) redirects the comparator instead."
+          "text": "finish_results(results): the CDJ-850's 0x0C0BABAC instruction for instruction. With sort byte +4 set, pushes the row indices through a heap ordered by the comparator in pool 0x0C0AFAB4 (0x0C0AF72E: results, row a, row b) into the index at +0x2C; then elapsed time +0x38, frees the work buffers +0x30/+0x34 (edbfree), and with +7 set numbers the rows (+0x0A of each 0x14-byte row at +0x44) in index order. Results in r12. Called by bsr from db_publish_results 0x0C0B047C only. browse (CDJ-350) hooks 0x0C0AFB5A..0x0C0AFB66 (success path, index built, before numbering) to reorder USB track lists by BPM or key [static + emu]."
         },
         {
           "address": "0c02b900",
@@ -1309,6 +1365,61 @@
           "address": "0c00b4a4",
           "type": "PLATE",
           "text": "loop_is_short: 1 when loop_out_record - loop in <= 1125 frames (the feeder runs the beat module only for such loops). [static]"
+        },
+        {
+          "address": "0c0afb5a",
+          "type": "PRE",
+          "text": "browse_sort_results hook span (12 bytes: tick call, +0x38 elapsed store, +0x30 load): reached only on success with the index at +0x2C built and the rows not yet numbered; r12 = results [static + emu]."
+        },
+        {
+          "address": "0c0b047c",
+          "type": "PLATE",
+          "text": "db_publish_results(db): finishes the shared results at db+0x1198 (or the per-medium ones) through finish_results (bsr, three sites) and links them to the medium's list. About 80 browse handlers call it through their own pool words [static]."
+        },
+        {
+          "address": "0c107712",
+          "type": "PLATE",
+          "text": "db_cursor_next(cursor, &error): the next row of a DB cursor, 0 at the end. CDJ-850 0x0C11D572 [static + emu]."
+        },
+        {
+          "address": "0c107786",
+          "type": "PLATE",
+          "text": "db_row_column(row, column, &converted): pointer to a column value of a row; *converted set when the value was converted into a new buffer (edbfree it). CDJ-850 0x0C11D5E6 [static + emu]."
+        },
+        {
+          "address": "0c10753c",
+          "type": "PLATE",
+          "text": "db_cursor_close(cursor). CDJ-850 0x0C11D39C [static + emu]."
+        },
+        {
+          "address": "0c07f49c",
+          "type": "PLATE",
+          "text": "edbmalloc(size): DB heap, size 0 -> 0x20; a size word before the block and a canary after it. The CDJ-850's 0x0C088BC4 [static + emu]."
+        },
+        {
+          "address": "0c07f508",
+          "type": "PLATE",
+          "text": "edbfree(ptr), NULL ok: checks the canary after the block. finish_results frees its work buffers with it. The CDJ-850's 0x0C088C5C [static + emu]."
+        },
+        {
+          "address": "0c0af370",
+          "type": "PLATE",
+          "text": "db_results_key_matches(results, request, args): 0 when results +8 == request (not 0x1112, 0x100F, 0x1300), results +0x10..+0x2B == args[1..7] (0x1C-byte compare) and the selection media byte (bits 8..15) matches. Word 7 is zero in USB browse requests; browse stores the sort order there [static + emu]."
+        },
+        {
+          "address": "0c0b083c",
+          "type": "PLATE",
+          "text": "db_menu_cache(cache, selection, request, args): reuses a medium's cached results whose key matches (db_results_key_matches) or builds them. Requests 0x1012, 0x1300, 0x1105 (playlists) and 0x100F skip the cache. Scrolling an open list sends no request through it: one 0x1004 for TRACK opened and scrolled 10 rows into 12 [static + emu]."
+        },
+        {
+          "address": "0c0c9e10",
+          "type": "PLATE",
+          "text": "browse_show_level(): re-requests and redraws the current browse level at the saved cursor (FUN_0C0CA2AC request, FUN_0C0C9F8C / FUN_0C0CA1F0 draw). Called by BACK after popping a level and by the rotary handler [static]."
+        },
+        {
+          "address": "0c017782",
+          "type": "PLATE",
+          "text": "Start of five unused debug shell handlers (show semaphore/event flag/data queue/mail box/mutex info) up to 0x0C017BD0; only the shell command table at 0x0C1399EC points to them. MAIN_PROFILE.cave for hook trampolines (sha256 7b4f4bba...) [static]."
         }
       ]
     }
