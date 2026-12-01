@@ -8,6 +8,7 @@ The firmware and launch scripts read the profile named by `CDJ_MODEL` (or
 |---|---|---|---|
 | `cdj850.conf` | CDJ-850 | v1.13, `C850MAIN.UPD` | experimental |
 | `cdj350.conf` | CDJ-350 | v1.14, `C350MAIN.UPD` | bring-up (see `docs/cdj350.md`) |
+| `cdj400.conf` | CDJ-400 | v1.33, `CDJ400.HEX` | bring-up (see `docs/cdj400.md`) |
 
 The CDJ-850 has an SH7263 (SH-2A) MAIN, a DSP56371 audio DSP, and text VFDs
 driven by the panel CPU instead of a separate GUI processor. It boots the

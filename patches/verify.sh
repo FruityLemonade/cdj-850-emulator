@@ -38,10 +38,15 @@ check_copy() {
     fi
 }
 CDJ="$SRC/hw/sh4/cdj"
-# Every file of the board tree, including the GUI board and shared headers.
+# Every file of the SH board tree, including the GUI board and shared headers.
 while IFS= read -r f; do
     check_copy "$f" "$CDJ/${f#$HERE/../hw/cdj/}"
-done < <(find "$HERE/../hw/cdj" -type f \( -name '*.[ch]' -o -name meson.build \) -print | sort)
+done < <(find "$HERE/../hw/cdj" -path "$HERE/../hw/cdj/boards/cdj400" -prune -o -type f \( -name '*.[ch]' -o -name meson.build \) -print | sort)
+if [ -d "$HERE/../hw/cdj/boards/cdj400" ]; then
+    while IFS= read -r f; do
+        check_copy "$f" "$SRC/hw/m68k/cdj400/${f#$HERE/../hw/cdj/boards/cdj400/}"
+    done < <(find "$HERE/../hw/cdj/boards/cdj400" -type f \( -name '*.[ch]' -o -name meson.build \) -print | sort)
+fi
 check_copy "$HERE/include_exec_cdj-pcring.h"   "$SRC/include/exec/cdj-pcring.h"
 # A copy left by the old flat layout would not be built but would confuse
 # anyone grepping qemu-src/hw/sh4.
