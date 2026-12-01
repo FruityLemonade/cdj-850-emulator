@@ -2902,7 +2902,9 @@ lbl_PAR_AA_NOALU: {
     } else {
         uint32_t val = read_reg5(d, reg5) & DSP_MASK24;
 
-        d->idle_dirty |= ram[addr] != val;
+        /* Same idle tracking as mem_write_x/y; X:$2C is the pass counter. */
+        d->idle_dirty |= ram[addr] != val &&
+                         (ram != d->x || addr != DSP_PASS_COUNT_X);
         ram[addr] = val;
     }
     DSP_STEP_END();
