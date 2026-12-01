@@ -9,20 +9,45 @@ work" from "vvfat's write cost".
 
 The layout copies what vvfat presents: an MBR with one FAT16 partition at
 sector 63, long file names kept.  Needs pyfatfs (pip install pyfatfs).
+
+--fs exfat writes an exFAT stick instead (scripts/media/exfat_image.py, pure
+Python, no pyfatfs), for the `exfat` mod; the --exfat-* options go to it.
   usage: python scripts/media/make_usb_image.py <media_dir> <out.img> [size_mb=256]
+             [--fs fat16|exfat] [--exfat-layout mbr|super|gpt]
+             [--exfat-cluster-kb N] [--exfat-fragment PATH ...]
 """
+import argparse
 import os
 import struct
 import sys
 
-from pyfatfs.PyFat import PyFat
-from pyfatfs.PyFatFS import PyFatFS
-
 SECTOR = 512
 PART_LBA = 63
 
-src, out = sys.argv[1], sys.argv[2]
-size = int(sys.argv[3] if len(sys.argv) > 3 else 256) * 1024 * 1024
+ap = argparse.ArgumentParser(description="Build a disk image of a USB medium directory.")
+ap.add_argument("src")
+ap.add_argument("out")
+ap.add_argument("size_mb", nargs="?", type=int, default=256)
+ap.add_argument("--fs", choices=("fat16", "exfat"), default="fat16")
+ap.add_argument("--exfat-layout", choices=("mbr", "super", "gpt"), default="mbr")
+ap.add_argument("--exfat-cluster-kb", type=int, default=32)
+ap.add_argument("--exfat-fragment", nargs="*", default=())
+args = ap.parse_args()
+src, out = args.src, args.out
+size = args.size_mb * 1024 * 1024
+
+if args.fs == "exfat":
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import exfat_image
+    n, vol = exfat_image.make_image(src, out, args.size_mb, args.exfat_layout,
+                                    args.exfat_cluster_kb, fragment=args.exfat_fragment)
+    print('%s: %d files, %d MB, exFAT (%s, %d KB clusters)'
+          % (out, n, args.size_mb, args.exfat_layout, args.exfat_cluster_kb))
+    sys.exit(0)
+
+from pyfatfs.PyFat import PyFat  # noqa: E402
+from pyfatfs.PyFatFS import PyFatFS  # noqa: E402
+
 part_sectors = size // SECTOR - PART_LBA
 part = out + '.part'
 

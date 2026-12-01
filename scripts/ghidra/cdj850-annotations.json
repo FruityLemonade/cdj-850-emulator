@@ -1340,6 +1340,74 @@
         {
           "address": "0c140b0c",
           "name": "mp3_pcm_out"
+        },
+        {
+          "address": "0c01d0d6",
+          "name": "usb_volume_read_sectors"
+        },
+        {
+          "address": "0c01d10a",
+          "name": "usb_volume_mount"
+        },
+        {
+          "address": "0c01d376",
+          "name": "usb_volume_close_files"
+        },
+        {
+          "address": "0c01d612",
+          "name": "usb_msc_read_retry"
+        },
+        {
+          "address": "0c091714",
+          "name": "fat_fopen"
+        },
+        {
+          "address": "0c091754",
+          "name": "fat_fopen_locked"
+        },
+        {
+          "address": "0c091a1e",
+          "name": "fat_fopen_path"
+        },
+        {
+          "address": "0c098324",
+          "name": "fat_vbr_is_fat"
+        },
+        {
+          "address": "0c0986cc",
+          "name": "fat_type_from_vbr"
+        },
+        {
+          "address": "0c098724",
+          "name": "fat_fsinfo_parse"
+        },
+        {
+          "address": "0c098748",
+          "name": "fat_bpb_parse"
+        },
+        {
+          "address": "0c098830",
+          "name": "fat_partition_scan"
+        },
+        {
+          "address": "0c10e8ce",
+          "name": "usb_dir_open"
+        },
+        {
+          "address": "0c10e92c",
+          "name": "usb_dir_open_drive"
+        },
+        {
+          "address": "0c10e9c2",
+          "name": "usb_dir_close"
+        },
+        {
+          "address": "0c10ea06",
+          "name": "usb_dir_read"
+        },
+        {
+          "address": "0c10eb4c",
+          "name": "usb_volume_info"
         }
       ],
       "comments": [
@@ -2712,6 +2780,61 @@
           "address": "0c0efb8e",
           "type": "PLATE",
           "text": "pcm_ring_set_sector(n): sets the decoder's ring write position to sector n (called from usb_decode_fill via pool 0x0C0BF818)."
+        },
+        {
+          "address": "0c01d10a",
+          "type": "PLATE",
+          "text": "usb_volume_mount(vol): reads LBA vol+0x60 (sector 0) through usb_volume_read_sectors, runs the partition scan (pool 0x0C01D224 -> fat_partition_scan), reads the boot sector at vol+0x2C and parses the BPB (pool 0x0C01D22C -> fat_bpb_parse), and for FAT32 reads and parses FSInfo (pool 0x0C01D234). Called only by bsr at 0x0C01D284 from the driver's mount op 0x0C01D260, which sets vol+0x6E bit 7 on success. Emulator: called twice per insert (the first pass only advances the scan state vol+0x68); an exFAT stick (MBR type 0x07) fails both and the deck shows NO USB with usb_stick_mounted 0x0CE6D147 = 0 [emu]. Not in the boot-critical closure (mods/bootcrit.py); the exfat mod's mount hook point."
+        },
+        {
+          "address": "0c01d376",
+          "type": "PLATE",
+          "text": "usb_volume_close_files(letter): on stick removal walks the file-handle table (*0x0C9E841C, count s16 0x0C9E8420, 0x14C0 bytes per slot, in use when +0x1246 != 0) and closes every handle whose volume (handle[0]) has the same drive letter (+0x11), through usb_file_close [static]. Reached from usbTask (boot-critical)."
+        },
+        {
+          "address": "0c091714",
+          "type": "PLATE",
+          "text": "fat_fopen(path16, mode): the type-3 (USB FAT) backend of usb_file_open, through pool 0x0C10E304. Opens slot +0x1246 = 1 (r), 0x11 (r+), 0x10/0x11 (w/w+), 0x20/0x21 (a/a+); a read-only directory entry (attr bit 0) refuses r+/w/a with -5. Handle: [0] volume, [1] sector buffer, [8] first cluster, [0xC]/[0xD] size, [0x410..] path copy (0x206 bytes), [0x493] cluster table for whole-file reads [static]."
+        },
+        {
+          "address": "0c098748",
+          "type": "PLATE",
+          "text": "fat_bpb_parse(vol, vbr): FAT type at vol+0x10 (0x0C/0x10/0x20 from 'FAT12'/'FAT16' at VBR+0x36 or 'FAT32' at +0x52), +4 sectors/cluster, +6 reserved sectors, +8 FAT count, +0x0A root entries, +0x14 total sectors, +0x0C FAT size, FAT32: +0x30 root cluster, +0x36 FSInfo sector [static]."
+        },
+        {
+          "address": "0c098830",
+          "type": "PLATE",
+          "text": "fat_partition_scan(vol, sector): MBR/EBR walk, state in vol+0x68. Accepts partition types 01/04/06/0E (FAT12/16) and 0B/0C (FAT32), follows 05/0F; sets vol+0x2C = partition LBA. No case for 0x07 (exFAT/NTFS) and no superfloppy path for a non-FAT VBR at LBA 0 [static + emu]."
+        },
+        {
+          "address": "0c10e2f8",
+          "type": "PLATE",
+          "text": "Pool word -> the drive table 0x0CEE7404 (12 bytes per drive letter, indexed by letter | 0x20; u16 +0 type: 3 = USB stick FAT library 0x0C09xxxx, 4 = the second library 0x0C0Axxxx). Every usb_file_*/usb_dir_* dispatcher 0x0C10E150..0x0C10ED9C reads it and calls its backend through a pool word of its own; all ~60 of those pool words are in the boot-critical closure (the USB firmware update reads through them), so a redirect must go through the service gate (players/cdj850.GATED_BOOT_POOLS) [static]."
+        },
+        {
+          "address": "0c10e8ce",
+          "type": "PLATE",
+          "text": "usb_dir_open(path16): directory open, type 3 -> 0x0C09C5A4 (pool 0x0C10EA78). Called from the file layer near 0x0C08919A for /PIONEER/USBANLZ/... [emu]."
+        },
+        {
+          "address": "0c10e92c",
+          "type": "PLATE",
+          "text": "usb_dir_open_drive(letter, cluster, ?): cluster -1 opens the root (builds \"<letter>:\" and calls 0x0C09C5A4), else 0x0C097AE0 (pool 0x0C10EA88). Called at 0x0C040A96 before the directory classifier and at 0x0C040FC6 [emu]."
+        },
+        {
+          "address": "0c10e9c2",
+          "type": "PLATE",
+          "text": "usb_dir_close(dir): type 3 -> 0x0C09CA0A (pool 0x0C10EA90); type 4 frees dir[0xE] first [static]."
+        },
+        {
+          "address": "0c10ea06",
+          "type": "PLATE",
+          "text": "usb_dir_read(dir): next directory entry, type 3 -> 0x0C097F4A (pool 0x0C10EAA0); feeds usb_classify_dir_entry [static + emu]."
+        },
+        {
+          "address": "0c10eb4c",
+          "type": "PLATE",
+          "text": "usb_volume_info(letter, a, b, c, d, label16): calls 0x0C10EAA8(letter, a, b) and 0x0C10EAFA(letter, c, d) (volume size figures, type 3 pools 0x0C10ECC8/0x0C10ECD0), then the volume label (type 3: 0x0C09C5E0 via pool 0x0C10ECDC, 11 bytes widened to UTF-16). Called from 0x0C041026/0x0C04105E [emu]."
         }
       ],
       "labels": [
@@ -3578,6 +3701,42 @@
         {
           "address": "0c0f73a8",
           "name": "usb_read_ahead_request_pool"
+        },
+        {
+          "address": "0c01d224",
+          "name": "usb_mount_part_scan_pool"
+        },
+        {
+          "address": "0c01d22c",
+          "name": "usb_mount_bpb_parse_pool"
+        },
+        {
+          "address": "0c01d234",
+          "name": "usb_mount_fsinfo_pool"
+        },
+        {
+          "address": "0c10e304",
+          "name": "usb_file_open_fat_pool"
+        },
+        {
+          "address": "0c8167e0",
+          "name": "usb_volumes"
+        },
+        {
+          "address": "0c9e841c",
+          "name": "fat_file_slots_ptr"
+        },
+        {
+          "address": "0c9e8420",
+          "name": "fat_file_slot_count"
+        },
+        {
+          "address": "0cee7404",
+          "name": "usb_fs_drive_table"
+        },
+        {
+          "address": "0cee79f8",
+          "name": "usb_fs_semaphore_id"
         }
       ]
     }
