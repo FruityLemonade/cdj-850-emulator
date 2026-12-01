@@ -1,5 +1,9 @@
 # Project Instructions
 
+## Subagent routing
+
+For project tasks that use subagents or orchestrator mode, route data-gathering agents to the hydrogen light model, and analysis and judgement-calls to hydrogen medium or high. Reserve the neon model for complex multi-step reasoning. The orchestrator coordinates the work and verifies the result.
+
 ## CDJ-850 Reference & Reverse Engineering
 
 When working on CDJ-850 hardware, firmware, or emulator behavior, consult the service manual digest alongside PyGhidra (`pyghidra-mcp`) and SCIF1 captures:
@@ -18,6 +22,10 @@ Consult `docs/cdj400.md`, the service manual digest `docs/cdj400-service-manual.
 ## CDJ-850 Memory and Cache Analysis
 
 Use the SH7263 cache hit/miss profiler and coherency checker whenever investigating CDJ-850 MAIN CPU memory. Follow `docs/cdj850-cache-model.md` to run the relevant workload with `scripts/cache/cache_run.py` and review the coherency report and per-PC profile. Use `scripts/ghidra/apply_cache_profile.py` to correlate the profile with Ghidra functions when needed. Check the report for model warnings before drawing conclusions.
+
+## Keep tool output focused
+
+Filter firmware traces and logs before returning them to the chat. Start with counts, warnings, and short excerpts around the relevant timestamp, address, or event. For SCIF1 captures and cache reports, include enough surrounding records to establish event order or explain a warning. Keep the full output available locally and widen the excerpt when the evidence warrants it.
 
 ## Keep the Ghidra annotations up to date (Claude, Codex, Antigravity)
 

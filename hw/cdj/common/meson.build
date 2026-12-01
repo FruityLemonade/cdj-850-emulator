@@ -3,5 +3,5 @@
 sh4_ss.add(when: 'CONFIG_CDJ_COMMON', if_true: files(
   'cdj_env.c', 'sh4_board.c', 'sh4_periph.c',
   'cdj_pnl_stateout.c', 'cdj_gui_keys.c', 'cdj_host_audio.c', 'cdj_loop_mute.c',
-  'usb_r8a66597.c', 'usbf_r8a66597.c', 'usbf_host.c',
+  'dsp56300.c', 'usb_r8a66597.c', 'usbf_r8a66597.c', 'usbf_host.c',
 ))
