@@ -365,7 +365,7 @@ def make_image(src, out, size_mb=256, layout="mbr", cluster_kb=32, part_lba=2048
         raise ValueError("layout: mbr, super or gpt")
     with open(out, "wb") as f:
         f.truncate(total * SECTOR)
-        vol = Volume(f, start * SECTOR, count, cluster_kb * 1024, label, start)
+        vol = Volume(f, start * SECTOR, count, int(cluster_kb * 1024), label, start)
         n = vol.build(src, fragment)
         if layout in ("mbr", "gpt"):
             mbr = bytearray(SECTOR)

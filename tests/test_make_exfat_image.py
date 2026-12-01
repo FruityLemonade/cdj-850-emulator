@@ -59,6 +59,14 @@ class ExFat:
         assert len(out) == n
         return out
 
+    def read_chain(self, first):
+        """A whole FAT chain (the root directory has no recorded length)."""
+        out, c = [], first
+        while c < 0xFFFFFFF7:
+            out.append(c)
+            c = self.fat(c)
+        return self.read(first, len(out) * self.cb, False)
+
     def read(self, first, length, nofat):
         if length == 0:
             return b""
@@ -100,8 +108,7 @@ class ExFat:
         return m
 
     def listdir(self, first=None, length=None, nofat=False):
-        raw = self.read(first or self.root, length or self.cb, nofat) if first else \
-            self.read(self.root, len(self.clusters(self.root, 1, False)) * self.cb, False)
+        raw = self.read(first, length, nofat) if first else self.read_chain(self.root)
         out = {}
         for t, es in self.entries(raw):
             if t == 0x81:

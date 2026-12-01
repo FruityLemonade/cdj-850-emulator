@@ -755,7 +755,7 @@
         },
         {
           "address": "0c08925a",
-          "name": "file_stat"
+          "name": "file_mkdir_drive"
         },
         {
           "address": "0c0892e4",
@@ -1408,6 +1408,70 @@
         {
           "address": "0c10eb4c",
           "name": "usb_volume_info"
+        },
+        {
+          "address": "0c10e1c6",
+          "name": "usb_file_open_at"
+        },
+        {
+          "address": "0c10e2a0",
+          "name": "usb_file_flush"
+        },
+        {
+          "address": "0c10e494",
+          "name": "usb_file_eof"
+        },
+        {
+          "address": "0c10e52a",
+          "name": "usb_remove"
+        },
+        {
+          "address": "0c10e5d6",
+          "name": "usb_rename"
+        },
+        {
+          "address": "0c10e640",
+          "name": "usb_get_attr"
+        },
+        {
+          "address": "0c10e6d0",
+          "name": "usb_set_attr"
+        },
+        {
+          "address": "0c10e86a",
+          "name": "usb_mkdir"
+        },
+        {
+          "address": "0c10eaa8",
+          "name": "usb_volume_size"
+        },
+        {
+          "address": "0c10eafa",
+          "name": "usb_volume_free"
+        },
+        {
+          "address": "0c10ed14",
+          "name": "usb_short_path"
+        },
+        {
+          "address": "0c01d0f0",
+          "name": "usb_volume_write_sectors"
+        },
+        {
+          "address": "0c01d2bc",
+          "name": "usb_volume_ioctl"
+        },
+        {
+          "address": "0c099928",
+          "name": "fat_mount_volume"
+        },
+        {
+          "address": "0c099998",
+          "name": "fat_volume_cleanup"
+        },
+        {
+          "address": "0c09be7a",
+          "name": "fat_mkdir_path"
         }
       ],
       "comments": [
@@ -2569,7 +2633,7 @@
         {
           "address": "0c10e7c8",
           "type": "PLATE",
-          "text": "Size of a USB file (the flac mod redirects pools 0x0C057F1C and 0x0C05814C)."
+          "text": "Size of a USB file (the flac mod redirects pools 0x0C057F1C and 0x0C05814C). usb_file_size(handle, u32 *out): returns 0 and the size in *out (flac_audio_source_size keeps the same convention) [emu]."
         },
         {
           "address": "0c10f148",
@@ -2835,6 +2899,36 @@
           "address": "0c10eb4c",
           "type": "PLATE",
           "text": "usb_volume_info(letter, a, b, c, d, label16): calls 0x0C10EAA8(letter, a, b) and 0x0C10EAFA(letter, c, d) (volume size figures, type 3 pools 0x0C10ECC8/0x0C10ECD0), then the volume label (type 3: 0x0C09C5E0 via pool 0x0C10ECDC, 11 bytes widened to UTF-16). Called from 0x0C041026/0x0C04105E [emu]."
+        },
+        {
+          "address": "0c10e1c6",
+          "type": "PLATE",
+          "text": "usb_file_open_at(letter, loc, index, mode): opens the file at a directory location {u32 loc, s16 index} as file_mkdir_drive or the dir-read wrapper 0x0C089240 report it (dirent +8/+0xC); type 3 -> 0x0C0973EC (pool 0x0C10E310). The ANLZ finder 0x0C0C3A8C reopens what it listed this way [static + emu]."
+        },
+        {
+          "address": "0c10e86a",
+          "type": "PLATE",
+          "text": "usb_mkdir(path16, out): type 3 -> 0x0C09BDC4 (pool 0x0C10EA70) -> fat_mkdir_path 0x0C09BE7A: allocates a cluster, writes an entry with attribute 0x10 and the dot entries, returns -2 if the name exists; out gets the new directory's location. The ANLZ manager calls it for /PIONEER and /PIONEER/USBANLZ on a stick without them [static + emu]."
+        },
+        {
+          "address": "0c08925a",
+          "type": "PLATE",
+          "text": "file_mkdir_drive(letter*, out, path): \"<letter>:\" + path through usb_mkdir; on success out = {location u32, s16, 1}. (Named file_stat before; the backend is a mkdir.) [static + emu]"
+        },
+        {
+          "address": "0c01d2bc",
+          "type": "PLATE",
+          "text": "usb_volume_ioctl(vol, cmd, rel_lba, buf, count on the stack): 1 read sectors (vol+0x2C + rel_lba, usb_volume_read_sectors), 2 write sectors (usb_volume_write_sectors 0x0C01D0F0, -9 on error), 5 set device, 7 mount (0x0C01D260 -> usb_volume_mount), 8 unmount (0x0C01D296), 0xA 0x0C01D490. Pointer at 0x0C01CF14; the FAT library calls it through vol+0x18 [static + emu]."
+        },
+        {
+          "address": "0c099928",
+          "type": "PLATE",
+          "text": "fat_mount_volume(vol): sets vol+0x68 = 1, calls usb_volume_ioctl(vol, 7) until the scan state vol+0x68 is 1 or 4, then again until it is 1 or 7 (or an error with a negative state); returns the last result. The exfat mod's mount reports state 1 so both loops end [static + emu]."
+        },
+        {
+          "address": "0c099998",
+          "type": "PLATE",
+          "text": "fat_volume_cleanup(vol): clears every file slot whose path copy (+0x1040) starts with the volume's letter and every directory slot of the volume, then unmounts (ioctl 8) [static]."
         }
       ],
       "labels": [
