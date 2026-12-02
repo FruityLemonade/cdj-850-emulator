@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply the bundled CDJ-850 or CDJ-350 annotations to one locally imported Ghidra program.
+"""Apply bundled CDJ annotations to one locally imported Ghidra program.
 
 Every *-annotations.json next to this script is searched for the program whose
 SHA-256, language, compiler spec and load address match the import.
@@ -74,12 +74,12 @@ def main():
         parser.error("project must be an existing .gpr file")
 
     bundles = sorted(Path(__file__).parent.glob("*-annotations.json"))
-    programs = {}
+    programs = []
     for bundle in bundles:
         annotations = json.loads(bundle.read_text(encoding="utf-8"))
         if annotations["version"] != 1:
             parser.error(f"unsupported annotation format in {bundle.name}")
-        programs.update(annotations["programs"])
+        programs.extend(annotations["programs"].items())
 
     pyghidra.start()
     project_file = args.project.resolve()
@@ -92,7 +92,7 @@ def main():
                     "compiler": str(program.getCompilerSpec().getCompilerSpecID()),
                     "load_address": str(program.getMemory().getMinAddress()),
                 }
-                for name, entry in programs.items():
+                for name, entry in programs:
                     if all(entry[key] == value for key, value in identity.items()):
                         break
                 else:

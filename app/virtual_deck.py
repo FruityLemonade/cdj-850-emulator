@@ -42,6 +42,7 @@ from frames import FrameFile, Screen  # noqa: E402
 from panel_link import PanelLink  # noqa: E402
 from rfb import RfbClient  # noqa: E402
 from status_bar import StatusBar  # noqa: E402
+from vfd400 import Vfd400  # noqa: E402
 
 # A new frame is on screen within one tick. On Windows the sleep runs at the
 # system tick (15.6 ms) unless the process asks for 1 ms (fine_timer below).
@@ -151,8 +152,12 @@ class App:
                       if args.frame_dir else None)
             port_file = (os.path.join(args.frame_dir, f"cdj-vnc-{tag}.port")
                          if args.frame_dir else None)
-            screen = Screen(RfbClient(args.vnc_host, args.vnc_base + n, f"deck{n}",
-                                      port_file), frames)
+            if self.face.display == "vfd400":
+                # No framebuffer: the display is drawn from MAIN's panel frame.
+                screen = Vfd400(self.relay)
+            else:
+                screen = Screen(RfbClient(args.vnc_host, args.vnc_base + n, f"deck{n}",
+                                          port_file), frames)
             self.decks.append(FaceDeckView(self.face, n, tag, self.relay, screen, self._hover))
         self.focus = self.decks[0]
         self.status = StatusBar()
