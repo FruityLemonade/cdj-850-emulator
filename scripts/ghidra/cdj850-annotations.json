@@ -1408,6 +1408,14 @@
         {
           "address": "0c089e40",
           "name": "aiff_tag_read"
+        },
+        {
+          "address": "0c0d7ed6",
+          "name": "player_track_load"
+        },
+        {
+          "address": "0c0db2e8",
+          "name": "player_loop_exit"
         }
       ],
       "comments": [
@@ -2900,6 +2908,21 @@
           "address": "0c089e40",
           "type": "PLATE",
           "text": "aiff_tag_read(ctx, record): the AIFF/AIFC twin of wav_tag_read. COMM: channels (+0x4D bits 2-4, <= 2), sample size 16 or 24, the 80-bit rate converted via 0x0C08A0F0 and truncated (ftrc) must be 44100 or 48000 (compare at 0x0C089FCA/0x0C089FD8, else -1); sample_rate_index_b -> +0x4E bits 4-7; AIFC compression types from pools 0x0C08A0D8..0x0C08A0EC. SSND sets the data range, 'ID3 ' goes to 0x0C08A390. hires_aiff_tags turns the 48000 cmp/eq at 0x0C089FD8 into cmp/ge [static, emu]."
+        },
+        {
+          "address": "0c0d7ed6",
+          "type": "PLATE",
+          "text": "player_track_load: starts loading a USB track. Sets player_state (0x0CE6D25D + source) = 2 (loading) and ends with player_loop_exit (0x0C0DB2E8) through pool 0x0C0D8320, read only at 0x0C0D829A. Called once per load (GRID128 -> GRID96, emu breakpoint) [static, emu]."
+        },
+        {
+          "address": "0c0db2e8",
+          "type": "PLATE",
+          "text": "player_loop_exit: RELOOP/EXIT's loop exit, also the last call of player_track_load. Clears loop active (0x0CE6D0ED); when 0x0C1E1088 != 0 moves the auto-loop beat count to 0x0CE6D155 (reloop_beats, restored by RELOOP) and clears 0x0C1E1088 (writes at 0x0C0DC0FE/0x0C0DC100). Keeps 0x0CE6D0EC and 0x0CE6D0EE, so after a track load RELOOP stays lit and replays the previous track's loop (stock bug, #55; mods/loop_load_reset) [static, emu]."
+        },
+        {
+          "address": "0c0d829a",
+          "type": "EOL",
+          "text": "pool 0x0C0D8320 = player_loop_exit; loop_load_reset redirects it to clear the old loop after the exit"
         }
       ],
       "labels": [
@@ -3806,6 +3829,14 @@
         {
           "address": "0ce92afc",
           "name": "pcm_rate_accum"
+        },
+        {
+          "address": "0ce6d0ee",
+          "name": "loop_flag2"
+        },
+        {
+          "address": "0ce6d155",
+          "name": "reloop_beats"
         }
       ]
     }
