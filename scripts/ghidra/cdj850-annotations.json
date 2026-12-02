@@ -1472,6 +1472,82 @@
         {
           "address": "0c09be7a",
           "name": "fat_mkdir_path"
+        },
+        {
+          "address": "0c088bc4",
+          "name": "edbmalloc"
+        },
+        {
+          "address": "0c088c5c",
+          "name": "edbfree"
+        },
+        {
+          "address": "0c11d572",
+          "name": "db_cursor_next"
+        },
+        {
+          "address": "0c11d5e6",
+          "name": "db_row_column"
+        },
+        {
+          "address": "0c11d39c",
+          "name": "db_cursor_close"
+        },
+        {
+          "address": "0c07f55e",
+          "name": "db_fill_track_results"
+        },
+        {
+          "address": "0c08cf1a",
+          "name": "aiff_header_parse"
+        },
+        {
+          "address": "0c08d316",
+          "name": "track_playable_check"
+        },
+        {
+          "address": "0c08e414",
+          "name": "track_check_codec"
+        },
+        {
+          "address": "0c08e450",
+          "name": "track_check_channels"
+        },
+        {
+          "address": "0c08e460",
+          "name": "track_check_rate"
+        },
+        {
+          "address": "0c08e4e2",
+          "name": "track_check_bitrate"
+        },
+        {
+          "address": "0c08e56e",
+          "name": "track_check_bits"
+        },
+        {
+          "address": "0c0f96a8",
+          "name": "pcm_rate_ratio"
+        },
+        {
+          "address": "0c041960",
+          "name": "file_tag_read"
+        },
+        {
+          "address": "0c08993e",
+          "name": "wav_tag_read"
+        },
+        {
+          "address": "0c089e40",
+          "name": "aiff_tag_read"
+        },
+        {
+          "address": "0c0d7ed6",
+          "name": "player_track_load"
+        },
+        {
+          "address": "0c0db2e8",
+          "name": "player_loop_exit"
         }
       ],
       "comments": [
@@ -1918,7 +1994,7 @@
         {
           "address": "0c073f7c",
           "type": "PLATE",
-          "text": "db_record_of_track(track): the DB record of a loaded track in db_track_records (3 slots of 0x864 bytes at 0x0C9D44D4: +0 == 3 in use, +0x14 s16 track number), only on USB (active source 2, 0x0C1E109C == 2). Record: +0x18 BPM valid (1), +0x1C BPM x 100, +0x38 title, +0xB8 artist, +0x138 album, +0x428 genre, +0x4A8 comment, +0x5A8 rating, +0x630 label, +0x730 key text, +0x851 INFO item count, +0x852.. item codes [static + emu]. Looks up a loaded record by display track number. A valid DB record has the rekordbox content ID at +0x10, the display track number at +0x14 and the drive at +0x16 (3 = USB)."
+          "text": "db_record_of_track(track): the DB record of a loaded track in db_track_records (3 slots of 0x864 bytes at 0x0C9D44D4: +0 == 3 in use, +0x14 s16 track number), only on USB (active source 2, 0x0C1E109C == 2). Record: +0x18 BPM valid (1), +0x1C BPM x 100, +0x38 title, +0xB8 artist, +0x138 album, +0x428 genre, +0x4A8 comment, +0x5A8 rating, +0x630 label, +0x730 key text, +0x851 INFO item count, +0x852.. item codes [static + emu]. Looks up a loaded record by display track number. A valid DB record has the rekordbox content ID at +0x10, the display track number at +0x14 and at +0x16 the track count of the list it was loaded from (not a drive) [emu]."
         },
         {
           "address": "0c074804",
@@ -2013,7 +2089,7 @@
         {
           "address": "0c07c330",
           "type": "PLATE",
-          "text": "Builds a djdbContent cursor and optionally sorts it. Bit 7 of r4 requests the sortable cursor. Query kind 4 selects all tracks."
+          "text": "db_query_content(flags, kind, f1, f2, f3, selection): builds a djdbContent cursor and optionally sorts it. Bit 7 of flags requests the sortable cursor. Every kind is a track list over djdbContent: 4 all tracks (TRACK, also 0x15), 2/3 album and artist tracks, 6 BPM range, 7 key, 8, 9, 10, 11, 12, 15, 19 (duration), 20, 1. Each list handler calls it through its own pool word (0x0C074FF4 TRACK, 0x0C08400C, 0x0C08424C, 0x0C084474, 0x0C08489C, 0x0C084AFC, 0x0C084EF8, 0x0C085BD8, 0x0C0861AC, 0x0C08669C, 0x0C086E1C, 0x0C08705C, 0x0C088750, 0x0C088BB8, 0x0C07AFD0) [static]. Playlists and history use a separate query over djdbSongPlaylist/djdbSongHistory (pools 0x0C07CAA0/0x0C07C7F4) [static]."
         },
         {
           "address": "0c07c6be",
@@ -2123,7 +2199,7 @@
         {
           "address": "0c0babac",
           "type": "PLATE",
-          "text": "Finalizes DB menu results. Count is u16 at +2, primary sort mode is u8 at +4, and the u16 row index pointer is at +0x2C. A nonzero primary sort mode builds the index with the stock comparator. The finalizer then releases its sort workspace."
+          "text": "Finalizes DB menu results (every list, through pool 0x0C0BB804). Results: u16 count at +2, primary sort mode u8 at +4, u8 +7 = number rows (+0x0A), request u16 at +8, selection u32 at +0xC, u16 row index pointer (display order) at +0x2C, rows at +0x44 (0x14 bytes: +0 ID (content ID for tracks), +0x0A position, +0x0C item type: 4 track, 7 artist, 8 playlist, 0x0F key, 0x81.. top menu). A nonzero primary sort mode builds the index with the stock sorter (0x0C0A730C create, 0x0C0A7380 comparator, 0x0C0A73CE add, 0x0C0A74C4 next, 0x0C0A73B0 destroy). The finalizer then releases its sort workspace (+0x30, +0x34) [static + emu]."
         },
         {
           "address": "0c0bb68a",
@@ -2929,6 +3005,141 @@
           "address": "0c099998",
           "type": "PLATE",
           "text": "fat_volume_cleanup(vol): clears every file slot whose path copy (+0x1040) starts with the volume's letter and every directory slot of the volume, then unmounts (ioctl 8) [static]."
+        },
+        {
+          "address": "0c0bbabe",
+          "type": "PLATE",
+          "text": "db_check_menu_results_cache(cache, selection, request, args): called for every DB request by the dispatcher (pool 0x0C051CEC). Requests 0x1012, 0x1300 and 0x1105 (playlist) bypass the cache. A hit (0x0C0BA440) needs the same request, the same selection media byte (bits 8..15) and the same argument words 1..7 (28 bytes). USB browse requests seen: 0x1000 top menu, 0x1002 artists, 0x1102 artist's albums, 0x1202 album tracks, 0x1004 TRACK, 0x100B keys, 0x110B key tracks, 0x1105 playlists/playlist tracks; argument word 7 was zero in all [static + emu]."
+        },
+        {
+          "address": "0c088bc4",
+          "type": "PLATE",
+          "text": "edbmalloc(size): DB task heap allocation (size 0 -> 0x20); NULL on failure [static]."
+        },
+        {
+          "address": "0c088c5c",
+          "type": "PLATE",
+          "text": "edbfree(ptr): DB task heap free, NULL ignored [static]."
+        },
+        {
+          "address": "0c11d572",
+          "type": "PLATE",
+          "text": "db_cursor_next(cursor, &error): next row of a DB cursor, 0 at the end [static + emu]."
+        },
+        {
+          "address": "0c11d5e6",
+          "type": "PLATE",
+          "text": "db_row_column(row, column, &converted): pointer to a column value of a row (djdbContent: 0 ID, 4 title, 8 tempo x100, 10 track number, 0x14 key ID). converted = 1 when the value was converted into a new buffer the caller frees with edbfree [static + emu]."
+        },
+        {
+          "address": "0c07f55e",
+          "type": "PLATE",
+          "text": "db_fill_track_results(ctx, &cursor, short): reads every cursor row (columns 0, title, 10, 0x18) into the results as item type 4 through 0x0C0BB4EC [static]."
+        },
+        {
+          "address": "0c08cf1a",
+          "type": "PLATE",
+          "text": "aiff_header_parse(track, ?): FORM/AIFF and AIFC parser of the loaded USB track, the AIFF twin of the WAV parser at 0x0C08CA8E. Reads through wav_header_read (pool 0x0C08D19C) in 0x800-byte steps and walks the chunks. From COMM: channels -> record +0x3A2 bits 1-6, sample size -> +0x54, the 80-bit sample rate converted to an integer -> sample_rate_index (pool 0x0C08D1D0) -> +0x3A2 bits 5-8, +0x3A1 bits 2-3 = 1 for 44100 and 2 for any other rate, and channels * rate * bits -> kbps at +0x52. AIFC is accepted only for the compression types in pools 0x0C08D1B4/B8/BC (record +0x4C = 1) and 0x0C08D1C0 (+0x4C = 0). SSND sets the data offset (+0x10) and the length (+0x00). Sets codec type +0x48 = 6, then calls track_playable_check (0x0C08D316) [static]."
+        },
+        {
+          "address": "0c08d316",
+          "type": "PLATE",
+          "text": "track_playable_check(track): returns 1 only if all five checks pass: track_check_codec (0x0C08E414), track_check_channels (0x0C08E450), track_check_rate (0x0C08E460), track_check_bitrate (0x0C08E4E2) and track_check_bits (0x0C08E56E), through pools 0x0C08D3FC-0x0C08D40C. The WAV and AIFF parsers call it last. On 0 they reset the record (+0x0C = 0, +0x58 = 0, +0x52 = 0xFFFF, +0x08 = -1), and the track is refused. Codec type at record +0x48: 1/2/3 = MPEG-1/2/2.5 audio, 4 = AAC, 5 = WAV, 6 = AIFF [static]."
+        },
+        {
+          "address": "0c08e414",
+          "type": "PLATE",
+          "text": "track_check_codec(track): codec +0x48 in 1..6, record +0x58 == 3 or 0xFF, and record +0x3A2 bit 7 clear [static]."
+        },
+        {
+          "address": "0c08e450",
+          "type": "PLATE",
+          "text": "track_check_channels(track): record +0x3A2 bits 1-6 (channel count) < 3, i.e. mono or stereo [static]."
+        },
+        {
+          "address": "0c08e460",
+          "type": "PLATE",
+          "text": "track_check_rate(track): the sample-rate whitelist. rate = sample_rate_table[record +0x3A2 bits 5-8]. Codec 1 (MPEG-1): 32000/44100/48000. Codec 2 (MPEG-2): 16000/22050/24000. Codec 3 (MPEG-2.5): none. Codec 4 (AAC): 16000/22050/24000/32000/44100/48000. Codecs 5 (WAV) and 6 (AIFF): only 44100 and 48000. This is the only gate that refuses 88.2/96 kHz WAV/AIFF. sample_rate_index, sample_rate_table, pcm_rate_ratio and pcm_rate_copy all handle 96000 and 88200 already [static]. Confirmed in QEMU: a 96 kHz WAV is Not Loaded on stock and loads once this check passes (mods/hires) [emu]."
+        },
+        {
+          "address": "0c08e4e2",
+          "type": "PLATE",
+          "text": "track_check_bitrate(track): MPEG-1: VBR flag (+0x3A1 bit 7) or 32 <= kbps (+0x52) <= 320. MPEG-2: VBR or 8..160. AAC: always. WAV/AIFF: kbps != 0xFFFF. kbps is a u16, so 96 kHz/24-bit stereo (4608 kbps) still fits [static]."
+        },
+        {
+          "address": "0c08e56e",
+          "type": "PLATE",
+          "text": "track_check_bits(track): MPEG and AAC always pass. WAV/AIFF need bits per sample (+0x54) of 16 or 24 [static]."
+        },
+        {
+          "address": "0c0f96a8",
+          "type": "PLATE",
+          "text": "pcm_rate_ratio(rate): writes the (in_frames, out_frames) block pair used by pcm_rate_copy/pcm_resample_cubic to resample to 44100. 96000 -> 320/147, 88200 -> 640/320, 64000 -> 640/441, 44100 -> 320/320, 48000 -> 160/147, 32000 -> 320/441, 24000 -> 80/147, 22050 -> 220/440, 16000 -> 160/441, 12000 -> 40/147, 11025 -> 110/440, 8000 -> 80/441, else 320/320. The input block for 88200 and 64000 is 640 frames, twice the 44.1/96 kHz block, and is not reachable on stock because track_check_rate refuses those rates. pcm_rate_init (0x0C0F95C0) and the decoder frame-size helper 0x0C0903D0 (its PCM branch appears to return in_frames) call it [static]."
+        },
+        {
+          "address": "0c08d404",
+          "type": "PRE",
+          "text": "track_check_rate_pool: the pool word track_playable_check reads at 0x0C08D32C to call track_check_rate (0x0C08E460), the only way that function is reached. mods/hires redirects it to the payload's hires_track_check_rate, which accepts WAV/AIFF at 96000 (rate index 0) and 88200 (rate index 1). In QEMU, 96 kHz 24-bit WAV and AIFF then load and fill the PCM ring at 44.1 kHz with correct pitch (1 kHz and 1.5 kHz tones measured at 999.9 and 1499.9 Hz, 18 s -> 793,799 frames). A 30 kHz tone aliases to 14.1 kHz almost unattenuated (no low-pass in pcm_resample_cubic). Stock refuses the same files with Not Loaded [emu]."
+        },
+        {
+          "address": "0c0bf814",
+          "type": "PRE",
+          "text": "pcm_rate_init_pool: the pool word usb_decode_fill reads at 0x0C0BF746 to call pcm_rate_init (0x0C0F95C0); its only reader. mods/hires redirects it to hires_pcm_rate_init, which runs the stock init and, for 96000, overwrites pcm_rate_block_in/out with the 48 kHz pair 160/147; for 88200 it runs the stock init as 44100, so pcm_rate_copy takes its plain-copy branch and stock's 640/320 pair is never used [static, emu]."
+        },
+        {
+          "address": "0c0bfa4c",
+          "type": "PRE",
+          "text": "pcm_rate_copy_pool: the pool word usb_decode_fill reads at 0x0C0BF894 to call pcm_rate_copy (0x0C0F95E6) as (src, dst, 2, samples, &frames_out), samples = s16 count of interleaved stereo; its only reader. mods/hires redirects it to hires_pcm_rate_copy, which halves a 96 kHz block in place with a 63-tap halfband FIR (an 88.2 kHz block with a 107-tap one) before the stock copy. QEMU: the 30 kHz test tone's alias at 14.1 kHz falls from -21.9 dB to -100.9 dB, 48 kHz output is byte-identical to stock, filtered 96 kHz output lags by 15 frames at 44.1 kHz (0.34 ms). 88.2 kHz WAV/AIFF: 25 kHz test tone's alias at 19.1 kHz -111 dB (noise floor), 1 kHz/1.5 kHz at 999.9/1499.9 Hz, no phase jumps [emu]."
+        },
+        {
+          "address": "0ce6dba4",
+          "type": "PRE",
+          "text": "pcm_rate_leftover: s16 values held in pcm_rate_accum between pcm_rate_copy calls (not a whole block yet) [static]."
+        },
+        {
+          "address": "0ce6dba8",
+          "type": "PRE",
+          "text": "pcm_rate_block_in / +2 pcm_rate_block_out (u16 each): the (in_frames, out_frames) block pair pcm_rate_ratio (0x0C0F96A8) writes for pcm_rate_init and pcm_rate_copy/pcm_resample_cubic read. Only pcm_rate_init writes it [static]."
+        },
+        {
+          "address": "0ce6dbb0",
+          "type": "PRE",
+          "text": "pcm_rate_history: 12 bytes pcm_rate_init zeroes, the last 3 stereo input frames pcm_resample_cubic keeps before the next block [static]."
+        },
+        {
+          "address": "0ce92afc",
+          "type": "PRE",
+          "text": "pcm_rate_accum: accumulator pcm_rate_copy collects input s16 values in until a whole block of pcm_rate_block_in frames is present [static]."
+        },
+        {
+          "address": "0c041960",
+          "type": "PLATE",
+          "text": "file_tag_read(handle, type, record): clears the 0x288-byte tag record, then dispatches by directory file type through pools 0x0C041BB0..0x0C041BBC: 1 -> 0x0C041BB0's reader, 2/3/4 -> 0x0C089730, 11 (WAV) -> wav_tag_read 0x0C08993E, 12 (AIFF) -> aiff_tag_read 0x0C089E40. Returns -1 if the reader refuses the file. Called from 0x0C0411F0 and FUN_0c04266c (0x0C0426C6) [static]."
+        },
+        {
+          "address": "0c08993e",
+          "type": "PLATE",
+          "text": "wav_tag_read(ctx, record): the browser's RIFF/WAVE tag and format reader, separate from wav_header_parse (0x0C08CA8E). From 'fmt ': format tag must be 1, channels <= 2 (record +0x4D bits 2-4); rate must be 44100 or 48000 (the compare at 0x0C089A6C/0x0C089A76, else return -1); sample_rate_index_b(rate) -> +0x4E bits 4-7; bits 16 or 24. 'data' sets offset/length; LIST/INFO copies tags (up to 0x5C, 0x2F, 0x2F, 0x1D, 0x3F bytes) into the record at +0x50, +0x10C, +0x16C, +0x24C, +0x1CC; 'id3 ' goes to 0x0C08A390. When it returns -1 the loaded track's DB record gets no title, not even the file name: a 96 kHz WAV loaded with mods/hires but without hires_wav_tags showed a blank title. hires_wav_tags turns the 48000 cmp/eq at 0x0C089A76 into cmp/ge [static, emu]."
+        },
+        {
+          "address": "0c089e40",
+          "type": "PLATE",
+          "text": "aiff_tag_read(ctx, record): the AIFF/AIFC twin of wav_tag_read. COMM: channels (+0x4D bits 2-4, <= 2), sample size 16 or 24, the 80-bit rate converted via 0x0C08A0F0 and truncated (ftrc) must be 44100 or 48000 (compare at 0x0C089FCA/0x0C089FD8, else -1); sample_rate_index_b -> +0x4E bits 4-7; AIFC compression types from pools 0x0C08A0D8..0x0C08A0EC. SSND sets the data range, 'ID3 ' goes to 0x0C08A390. hires_aiff_tags turns the 48000 cmp/eq at 0x0C089FD8 into cmp/ge [static, emu]."
+        },
+        {
+          "address": "0c0d7ed6",
+          "type": "PLATE",
+          "text": "player_track_load: starts loading a USB track. Sets player_state (0x0CE6D25D + source) = 2 (loading) and ends with player_loop_exit (0x0C0DB2E8) through pool 0x0C0D8320, read only at 0x0C0D829A. Called once per load (GRID128 -> GRID96, emu breakpoint) [static, emu]."
+        },
+        {
+          "address": "0c0db2e8",
+          "type": "PLATE",
+          "text": "player_loop_exit: RELOOP/EXIT's loop exit, also the last call of player_track_load. Clears loop active (0x0CE6D0ED); when 0x0C1E1088 != 0 moves the auto-loop beat count to 0x0CE6D155 (reloop_beats, restored by RELOOP) and clears 0x0C1E1088 (writes at 0x0C0DC0FE/0x0C0DC100). Keeps 0x0CE6D0EC and 0x0CE6D0EE, so after a track load RELOOP stays lit and replays the previous track's loop (stock bug, #55; mods/loop_load_reset) [static, emu]."
+        },
+        {
+          "address": "0c0d829a",
+          "type": "EOL",
+          "text": "pool 0x0C0D8320 = player_loop_exit; loop_load_reset redirects it to clear the old loop after the exit"
         }
       ],
       "labels": [
@@ -3831,6 +4042,54 @@
         {
           "address": "0cee79f8",
           "name": "usb_fs_semaphore_id"
+        },
+        {
+          "address": "0c08d404",
+          "name": "track_check_rate_pool"
+        },
+        {
+          "address": "0c0bf814",
+          "name": "pcm_rate_init_pool"
+        },
+        {
+          "address": "0c0bfa4c",
+          "name": "pcm_rate_copy_pool"
+        },
+        {
+          "address": "0ce6dba4",
+          "name": "pcm_rate_leftover"
+        },
+        {
+          "address": "0ce6dba8",
+          "name": "pcm_rate_block_in"
+        },
+        {
+          "address": "0ce6dbaa",
+          "name": "pcm_rate_block_out"
+        },
+        {
+          "address": "0ce6dbb0",
+          "name": "pcm_rate_history"
+        },
+        {
+          "address": "0ce6dbbc",
+          "name": "pcm_rate_in_block"
+        },
+        {
+          "address": "0ce703bc",
+          "name": "pcm_rate_out_block"
+        },
+        {
+          "address": "0ce92afc",
+          "name": "pcm_rate_accum"
+        },
+        {
+          "address": "0ce6d0ee",
+          "name": "loop_flag2"
+        },
+        {
+          "address": "0ce6d155",
+          "name": "reloop_beats"
         }
       ]
     }

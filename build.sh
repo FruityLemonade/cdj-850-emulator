@@ -85,6 +85,12 @@ phase_display() {
     cdj_stamp_write "$CDJ_EB_BUILD"
 }
 
+phase_m68k() {
+    [ "${PATCHED:-0}" = 1 ] || phase_patches
+    echo "== building the CDJ-400 QEMU ($(uname -s))"
+    bash "$E/scripts/build/build_m68k.sh"
+}
+
 [ "$#" -gt 0 ] || set -- all
 for phase in "$@"; do
     case "$phase" in
@@ -92,8 +98,9 @@ for phase in "$@"; do
         source)  phase_source ;;
         patches) phase_patches ;;
         main|display) phase_display ;;
+        m68k)    phase_m68k ;;
         -h | --help) sed -n '/^#   usage:/,/^#           JOBS/p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
-        *) echo "unknown phase '$phase' (source, patches, display or all)" >&2; exit 2 ;;
+        *) echo "unknown phase '$phase' (source, patches, display, m68k or all)" >&2; exit 2 ;;
     esac
 done
 

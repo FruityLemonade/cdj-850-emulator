@@ -8,6 +8,7 @@ The firmware and launch scripts read the profile named by `CDJ_MODEL` (or
 |---|---|---|---|
 | `cdj850.conf` | CDJ-850 | v1.13, `C850MAIN.UPD` | experimental |
 | `cdj350.conf` | CDJ-350 | v1.14, `C350MAIN.UPD` | bring-up (see `docs/cdj350.md`) |
+| `cdj400.conf` | CDJ-400 | v1.33, `CDJ400.HEX` | bring-up (see `docs/cdj400.md`) |
 
 The CDJ-850 has an SH7263 (SH-2A) MAIN, a DSP56371 audio DSP, and text VFDs
 driven by the panel CPU instead of a separate GUI processor. It boots the
@@ -36,7 +37,7 @@ driven by the panel CPU instead of a separate GUI processor. It boots the
 | `MODEL_FW_STEPS` | the `prepare_firmware.sh` steps to run, in order |
 | `MODEL_EXPECTED` | each output image and its SHA-256 |
 | `MODEL_LAUNCH` | `deck`: one MAIN emulator in one window, started by `launcher/deck.py`. The only launch this tree has |
-| `MODEL_APP_FACE` | the face file in `app/faces/` (`<name>.json`) the virtual deck app draws. Without it `./start.sh --app` falls back to the plain window |
+| `MODEL_APP_FACE` | the face file in `app/faces/` (`<name>.json`, or `<name>/face.json` for a face with its artwork beside it) the virtual deck app draws. Without it `./start.sh --app` falls back to the plain window |
 | `MODEL_IDLE_S`, `MODEL_LOAD_STEPS` | how the deck reaches its snapshot points (`SNAPSHOT=idle\|loaded`): seconds from power-on to the settled screen, then the `;`-separated steps that load a track (`sendkey <key> <ms>`, `key <panel payload>`, `wait <s>`; see `scripts/run/snapshot_deck.py`) |
 
 ## Adding a model
