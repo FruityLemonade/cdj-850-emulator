@@ -17,6 +17,8 @@
  *   +0x001A  Current audio playhead tag (block * 3 + subblock)
  *   +0x001C  Current audio playhead tag (block * 3 + subblock)
  *   +0x001E  FPGA version register (0x0100 = v1.00)
+ *   +0x0100  Emulator only: QEMU_CLOCK_VIRTUAL in ms (32-bit read), for
+ *            tests that read it with the monitor's `xp`; firmware never does
  */
 #include "fpga.h"
 #include "cdj_getenv.h"
@@ -549,6 +551,8 @@ static uint64_t cdj400_fpga_read(void *opaque, hwaddr off, unsigned size)
         return s->audio_play_tag;
     case 0x001e:
         return 0x0100; /* FPGA v1.00 */
+    case 0x0100:
+        return (uint32_t)(qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) / SCALE_MS);
     default:
         if (s->unimp_logs < 64) {
             s->unimp_logs++;

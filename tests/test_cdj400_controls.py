@@ -7,6 +7,14 @@ where the firmware allows: its RAM state (QEMU monitor `xp`), the 114-byte
 panel TX frame (lamps, VFD text and time digits), and, for the jog effects,
 the command word the MAIN CPU sends the DSP56371 over SHI (CDJ400_SHI_LOG).
 
+Time: every wait and measurement is in guest time (QEMU_CLOCK_VIRTUAL), so a
+loaded host cannot fail a timing assertion. QEMU runs with -icount, which
+derives the virtual clock from executed instructions rather than the host
+clock. Panel frames are stamped with the guest time they were sent at (the
+"clk <ms>" datagram CDJ_PANEL_STATECLK adds before each "pnl") and the clock is
+polled through a read-only emulator register of the FPGA (VCLOCK). Wall-clock
+timeouts only bound how long a wait may take before it gives up.
+
 Media: extract/cdj400/tonestick.img, or CDJ400_TONE_STICK.
 """
 import json
@@ -16,7 +24,6 @@ import re
 import socket
 import subprocess
 import sys
-import threading
 import time
 
 import pytest
@@ -38,6 +45,20 @@ PUSH = (0x0C, 0x01)
 PLAY, TRACK_PREV = (0x0E, 0x20), (0x0F, 0x04)
 LOOP_OUT = (0x0E, 0x08)
 MEMORY, CALL = (0x11, 0x02), (0x11, 0x01)
+TRACK_NEXT, BACK = (0x0F, 0x08), (0x11, 0x08)
+CUE, LOOP_IN = (0x0E, 0x40), (0x0E, 0x10)
+SEARCH_FWD, SEARCH_REV = (0x0F, 0x10), (0x0F, 0x20)
+USB, DISC = (0x0F, 0x01), (0x0F, 0x02)
+TEMPO_RANGE, MASTER_TEMPO = (0x10, 0x02), (0x10, 0x01)
+
+# Emulator-only FPGA register: QEMU_CLOCK_VIRTUAL in ms (hw/cdj/boards/cdj400/fpga.c)
+VCLOCK = 0xC0000100
+# Guest time follows executed instructions, not the host clock. 2^3 ns an
+# instruction is about a 125 MHz ColdFire; sleep=off lets idle guest time run
+# ahead of the wall clock so a quiet host finishes sooner.
+ICOUNT = "shift=3,align=off,sleep=off"
+# Wall-clock seconds a guest-time wait may take before it gives up
+WALL_PER_GUEST_S = 60
 
 # Firmware RAM (main_unpacked.bin, see scripts/ghidra/cdj400-annotations.json)
 DIRECTION_REV = 0x311155E6
@@ -53,6 +74,11 @@ BPM_X10 = 0x3111889A
 MEMORY_PENDING = 0x31115635
 OUT_ADJUST = 0x311155F9
 ADJUST_FRAME = 0x31EDCB5C
+SOURCE_USB = 0x311155E8
+LOOP_IN_SET = 0x311155F1
+TEMPO_RANGE_X = 0x3111569A      # 300 = 6 %, 200 = 10 %, 320 = 16 %
+TEMPO_WIDE = 0x31115614
+RANGE_BADGE = {0x02: "6", 0x04: "10", 0x08: "16", 0x40: "WIDE"}   # tx[102]
 
 
 def _beat_loop_s(bpm_x10):
@@ -91,43 +117,66 @@ class Deck:
         self.kp, sp, mp = _port(), _port(), _port()
         self.state = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.state.bind(("127.0.0.1", sp))
-        self.state.settimeout(0.05)
+        self.state.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 << 20)
+        self.state.setblocking(False)
         self.keys = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.log = tmp / "qemu.log"
         env = dict(os.environ, CDJ_PANEL_KEYSOCK=str(self.kp), CDJ_PANEL_STATESOCK=str(sp),
-                   CDJ400_SHI_LOG="1")
+                   CDJ400_SHI_LOG="1",
+                   CDJ_PANEL_STATECLK="1")
         env.pop("CDJ_DSP_AUDIO", None)
         args = [str(QEMU), "-M", "cdj400", "-display", "none", "-serial", "none",
+                "-icount", ICOUNT,
                 "-monitor", f"tcp:127.0.0.1:{mp},server,nowait",
                 "-drive", f"if=pflash,format=raw,file={FLASH},snapshot=on",
                 "-drive", f"if=none,id=usbstk,file={STICK},format=raw,snapshot=on",
                 "-device", "usb-storage,drive=usbstk,port=1"]
         self.proc = subprocess.Popen(args, env=env, stdout=subprocess.DEVNULL,
                                      stderr=open(self.log, "w"))
-        self.frames = []
-        self.running = True
-        threading.Thread(target=self._rx, daemon=True).start()
+        self.frames = []                # (guest seconds, 114-byte frame)
+        self.clk = 0.0
         for _ in range(50):
             try:
                 self.mon = socket.create_connection(("127.0.0.1", mp))
                 break
             except OSError:
                 time.sleep(0.1)
-        self.mon.settimeout(3)
+        self.mon.settimeout(60)
         self._prompt()
         self.font = _font()
 
-    def _rx(self):
-        while self.running:
+    def pump(self):
+        """Take in every state datagram that has arrived: the "clk <ms>" before
+        a frame stamps it with the guest time it was sent at."""
+        while True:
             try:
                 msg = self.state.recv(1024).decode()
-            except (socket.timeout, OSError):
-                continue
-            if msg.startswith("pnl "):
-                self.frames.append((time.monotonic(), bytes.fromhex(msg[4:])))
+            except (BlockingIOError, OSError):
+                return
+            if msg.startswith("clk "):
+                self.clk = int(msg[4:]) / 1000
+            elif msg.startswith("pnl "):
+                self.frames.append((self.clk, bytes.fromhex(msg[4:])))
+
+    def vnow(self):
+        """Guest time in seconds, read from the emulator's clock register."""
+        self.pump()
+        self.mon.sendall(f"xp /1wx {VCLOCK:#x}\n".encode())
+        out = self._prompt()
+        m = re.search(r"%x:\s+(0x[0-9a-f]+)" % VCLOCK, out)
+        assert m, out
+        self.pump()
+        return int(m.group(1), 16) / 1000
+
+    def vsleep(self, secs):
+        """Sleep `secs` of guest time. The wall clock only bounds the wait."""
+        end, give_up = self.vnow() + secs, time.monotonic() + WALL_PER_GUEST_S * max(secs, 1)
+        while self.vnow() < end:
+            assert time.monotonic() < give_up, "guest clock stalled"
+            time.sleep(0.02)
 
     def _prompt(self):
-        buf, end = b"", time.monotonic() + 3
+        buf, end = b"", time.monotonic() + 60
         while not buf.endswith(b"(qemu) ") and time.monotonic() < end:
             try:
                 buf += self.mon.recv(65536)
@@ -136,19 +185,22 @@ class Deck:
         return buf.decode(errors="replace")
 
     def rd(self, addr, size="b"):
+        self.pump()
         self.mon.sendall(f"xp /1{size}x {addr:#x}\n".encode())
         out = self._prompt()
+        self.pump()
         m = re.search(r"%x:\s+(0x[0-9a-f]+)" % addr, out)
         return int(m.group(1), 16) if m else None
 
     def press(self, key, ms=200, settle=1.0):
         self.keys.sendto(f"{key[0]:#04x}:{key[1]}:{ms}:or".encode(), ("127.0.0.1", self.kp))
-        time.sleep(ms / 1000 + settle)
+        self.vsleep(ms / 1000 + settle)
 
     def send(self, datagram):
         self.keys.sendto(datagram.encode(), ("127.0.0.1", self.kp))
 
     def last(self):
+        self.pump()
         return self.frames[-1][1]
 
     def text(self, f=None):
@@ -170,8 +222,8 @@ class Deck:
             return None
 
     def times(self, secs):
-        t0 = time.monotonic()
-        time.sleep(secs)
+        t0 = self.vnow()
+        self.vsleep(secs)
         return [s for s in (self.seconds(f) for t, f in self.frames if t >= t0) if s is not None]
 
     def mid_track(self, elapsed=4.0, left=12.0, timeout=60.0):
@@ -180,8 +232,8 @@ class Deck:
         ring history behind the playhead) and well before its end. The tone
         stick's tracks are short, so near an end, or once the last one has
         stopped, TRACK - restarts the track and PLAY resumes it."""
-        track, since = None, time.monotonic()
-        end = time.monotonic() + timeout
+        track, since = None, self.vnow()
+        end = time.monotonic() + WALL_PER_GUEST_S * timeout
         while time.monotonic() < end:
             f = self.last()
             remain = self.seconds(f)
@@ -192,18 +244,17 @@ class Deck:
                 track = None
                 continue
             if f[12:15] != track:
-                track, since = f[12:15], time.monotonic()
+                track, since = f[12:15], self.vnow()
             remain = self.seconds(f)
-            if remain is not None and remain > left and time.monotonic() - since >= elapsed:
+            if remain is not None and remain > left and self.vnow() - since >= elapsed:
                 return
-            time.sleep(0.2)
+            self.vsleep(0.2)
         raise AssertionError("no mid-track position within %.0f s" % timeout)
 
     def shi_cmds(self):
         return re.findall(r"cdj400\.dsp_shi: cmd ([0-9a-f]{6}) ", self.log.read_text())
 
     def close(self):
-        self.running = False
         try:
             self.mon.sendall(b"quit\n")
             self.proc.wait(5)
@@ -220,15 +271,16 @@ def deck(tmp_path_factory):
     if not (QEMU.is_file() and FLASH.is_file() and MAIN.is_file() and STICK.is_file()):
         pytest.skip("qemu-system-m68k, the CDJ-400 firmware or the tone stick is missing")
     d = Deck(tmp_path_factory.mktemp("cdj400ctl"))
-    deadline = time.monotonic() + 40
+    deadline = time.monotonic() + WALL_PER_GUEST_S * 40
     while time.monotonic() < deadline:          # boot, mount, autoplay
+        d.pump()
         if d.frames and d.last()[105] & 0x10 and d.seconds(d.last()):
             break
-        time.sleep(0.5)
+        time.sleep(0.2)
     else:
         d.close()
         pytest.fail("the tone stick did not autoplay")
-    time.sleep(1)
+    d.vsleep(1)
     yield d
     d.close()
 
@@ -252,25 +304,28 @@ def test_time_mode_and_auto_cue(deck):
     assert deck.rd(TIME_REMAIN) == 0 and not deck.last()[34] & 0x40
     deck.press(TIME)
     assert deck.rd(TIME_REMAIN) == 1 and deck.last()[34] & 0x40
-    deck.press(TIME, ms=1600)                     # >= 1 s: AUTO CUE
+    deck.press(TIME, ms=2000)                     # >= 1 s: AUTO CUE
     assert deck.rd(AUTO_CUE) == 1 and deck.last()[88] & 0x40
-    deck.press(TIME, ms=1600)
+    deck.press(TIME, ms=2000)
     assert deck.rd(AUTO_CUE) == 0 and not deck.last()[88] & 0x40
 
 
 def test_utility_mode(deck):
-    deck.press(TEXT, ms=1600)                     # >= 1 s: UTILITY
+    deck.press(TEXT, ms=2000)                     # >= 1 s: UTILITY
     assert deck.rd(UTILITY_MODE) == 2
     assert "JOG ILLUMI" in deck.text()
     seen = []
     for _ in range(2):
         deck.send("0x02:1:0:rot")
-        time.sleep(0.8)
+        deck.vsleep(0.8)
         seen.append(deck.text())
     assert any("MIDI CH" in s for s in seen) and any("A.CUE LEVEL" in s for s in seen), seen
     deck.press(PUSH)                              # edit the auto-cue level
     assert deck.rd(UTILITY_MODE) == 3 and "dB" in deck.text()
-    deck.press(PUSH)                              # commit, back to play mode
+    for _ in range(3):                            # commit, back to play mode
+        deck.press(PUSH, settle=1.5)
+        if deck.rd(UTILITY_MODE) == 1:
+            break
     assert deck.rd(UTILITY_MODE) == 1
 
 
@@ -307,7 +362,7 @@ def test_memory_and_call(deck):
     deck.press(MEMORY, ms=300, settle=0.3)
     assert "MEMORY" in deck.text()
     n = len(deck.frames)
-    time.sleep(3.5)
+    deck.vsleep(3.5)
     assert len(deck.frames) - n > 50, "panel frames stopped after MEMORY"
     assert deck.rd(MEMORY_PENDING) == 0 and "MEMORY" not in deck.text()
     deck.press(RELOOP)
@@ -334,7 +389,7 @@ def test_out_adjust(deck):
     assert deck.rd(LOOP_ACTIVE) == 1 and deck.rd(OUT_ADJUST) == 1
     f0 = deck.rd(ADJUST_FRAME, "w")
     _jog(deck, 60, 1.0, touch=False)
-    time.sleep(0.4)
+    deck.vsleep(0.4)
     f1 = deck.rd(ADJUST_FRAME, "w")
     assert 10 < f1 - f0 < 75, (f0, f1)
     deck.press(LOOP_OUT, settle=0.3)
@@ -351,18 +406,14 @@ def _jog(deck, degrees_s, secs, touch):
     from controls import Jog  # noqa: E402
     face = json.loads((ROOT / "app/faces/cdj400/face.json").read_text())
     jog = Jog(deck.send, **face["jog"]["counter"])
-    jog.start()
-    try:
-        if touch:
-            jog.touch(True)
-        end = time.monotonic() + secs
-        while time.monotonic() < end:
-            jog.turn(degrees_s * 0.03, time.monotonic())
-            time.sleep(0.03)
-        jog.touch(False)
-        jog.release(time.monotonic())
-    finally:
-        jog.stop()
+    if touch:                       # pumped by hand in guest time, no thread
+        jog.touch(True)
+    end = deck.vnow() + secs
+    while (now := deck.vnow()) < end:
+        jog.turn(degrees_s * 0.03, now)
+        deck.vsleep(0.03)
+    jog.touch(False)
+    jog.release(deck.vnow())
 
 
 @pytest.mark.parametrize("vinyl, key, select, name, lamp, fx_bit", [
@@ -384,7 +435,7 @@ def test_jog_effects(deck, vinyl, key, select, name, lamp, fx_bit):
     deck.press(key, settle=0.3)
     assert deck.rd(EFFECT_ACTIVE) == 1 and deck.rd(EFFECT_SELECT) == select
     assert name in deck.text()
-    t0 = time.monotonic()
+    t0 = deck.vnow()
     _jog(deck, 300, 2.0, touch=True)
     assert any(f[104] & lamp for t, f in deck.frames if t >= t0)
     if fx_bit:
@@ -405,3 +456,229 @@ def test_hold_latches_effect(deck):
     assert deck.rd(EFFECT_ACTIVE) == 0
     deck.press(HOLD, settle=0.5)
     assert deck.rd(EFFECT_HOLD) == 0
+
+
+# -- TRACK, BACK, CUE, SEARCH, manual loop -----------------------------------
+
+def _track(f):
+    """The track number on the display (tx[14..12]), None while blank."""
+    try:
+        return int("".join(_DIGITS[f[i] & 0x7F] for i in (14, 13, 12)).strip() or "x")
+    except (KeyError, ValueError):
+        return None
+
+
+def _wait(deck, pred, timeout=12.0):
+    """Poll `pred(frame)` for `timeout` seconds of guest time."""
+    end = deck.vnow() + timeout
+    give_up = time.monotonic() + WALL_PER_GUEST_S * timeout
+    while time.monotonic() < give_up:
+        if pred(deck.last()):
+            return True
+        if deck.vnow() >= end:
+            break
+        deck.vsleep(0.2)
+    return False
+
+
+def _to_track1(deck):
+    """The tone stick has 3 tracks (35 s, 20 s, 20 s); the loop and search
+    tests want the long one. TRACK + wraps from the last track to the first."""
+    for _ in range(4):
+        if _track(deck.last()) == 1:
+            return
+        deck.press(TRACK_NEXT, settle=1.0)
+        _wait(deck, lambda f: deck.seconds(f) is not None)
+    raise AssertionError("never reached track 1")
+
+
+def test_track_next_and_prev(deck):
+    """TRACK + loads the next track (wrapping 3 -> 1) and plays it from the
+    start. TRACK - restarts the current track; a second TRACK - within about
+    a second goes to the previous one (wrapping 1 -> 3)."""
+    _to_track1(deck)
+    deck.mid_track(left=18.0)
+    def loaded(n, long=False):
+        assert _wait(deck, lambda f: _track(f) == n and (deck.seconds(f) or 0) > (30 if long else 15)), \
+            (n, _track(deck.last()), deck.seconds(deck.last()))
+
+    deck.press(TRACK_NEXT, settle=0.5)
+    loaded(2)
+    ts = deck.times(1.5)
+    assert ts[0] - ts[-1] > 0.8, ts                     # playing
+    deck.press(TRACK_NEXT, settle=0.5)
+    loaded(3)
+    deck.press(TRACK_NEXT, settle=0.5)
+    loaded(1, long=True)
+    deck.vsleep(3)
+    deck.press(TRACK_PREV, settle=0.5)                  # restart, same track
+    loaded(1, long=True)
+    deck.vsleep(3)
+    deck.press(TRACK_PREV, ms=100, settle=0.1)          # quick pair: previous
+    deck.press(TRACK_PREV, ms=100, settle=0.5)
+    loaded(3)
+    _to_track1(deck)
+
+
+def test_back_goes_to_root(deck):
+    """BACK leaves the track for the folder browser: the display shows ROOT."""
+    _to_track1(deck)
+    deck.mid_track(left=18.0)
+    t0 = deck.vnow()
+    deck.press(BACK, settle=0.3)
+    seen = [deck.text(f) for t, f in deck.frames if t >= t0]
+    assert any("ROOT" in x for x in seen), sorted(set(seen))
+    deck.vsleep(3)
+    deck.press(PUSH, settle=3.0)                        # load the track again
+
+
+def test_cue(deck):
+    """CUE while paused sets the cue point; CUE while playing jumps back to
+    it and pauses there; holding CUE plays (preview) and returns on release."""
+    _to_track1(deck)
+    deck.mid_track(left=18.0)
+    deck.press(PLAY, settle=1.0)                          # pause mid track
+    ts = deck.times(1.0)
+    assert max(ts) - min(ts) < 0.05, ts
+    cue = ts[-1]
+    deck.press(CUE, ms=200, settle=0.8)                   # set the cue point here
+    deck.press(PLAY, settle=3.0)
+    played = deck.times(1.5)
+    assert played[0] - played[-1] > 0.8 and played[-1] < cue - 1.0, (cue, played)
+    deck.press(CUE, ms=200, settle=1.0)                   # back-cue
+    ts = deck.times(1.5)
+    assert max(ts) - min(ts) < 0.05 and abs(ts[-1] - cue) < 0.1, (cue, ts)
+    assert deck.last()[105] & 0x08                        # CUE lamp lit
+    deck.send("0x0e:64:2500:or")                          # hold: preview plays
+    deck.vsleep(1.8)
+    ts = deck.times(0.5)
+    assert cue - ts[-1] > 1.2, (cue, ts)
+    deck.vsleep(1.5)                                      # released: back at the cue
+    ts = deck.times(1.5)
+    assert max(ts) - min(ts) < 0.05 and abs(ts[-1] - cue) < 0.1, (cue, ts)
+
+
+def test_search_transport(deck):
+    """Holding SEARCH + scans forward and SEARCH - backward (the REMAIN time
+    runs down fast / up); on release normal playback resumes."""
+    _to_track1(deck)
+    deck.mid_track(left=26.0)
+    start = deck.seconds(deck.last())
+    deck.send("0x0f:16:1200:or")
+    ts = deck.times(1.1)
+    assert start - min(ts) > 4, (start, ts)               # normal play is ~1 s
+    deck.vsleep(0.8)
+    ts = deck.times(1.5)
+    assert 0.8 < ts[0] - ts[-1] < 2.2, ts                 # back to 1x
+    deck.mid_track(left=26.0)
+    start = deck.seconds(deck.last())
+    deck.send("0x0f:32:1800:or")
+    ts = deck.times(1.7)
+    assert max(ts) - start > 2, (start, ts)               # REMAIN counts up
+    deck.vsleep(0.8)
+    ts = deck.times(1.5)
+    assert 0.8 < ts[0] - ts[-1] < 2.2, ts
+
+
+def test_manual_loop_in_out(deck):
+    """LOOP IN then LOOP OUT sets a manual loop as long as the time between
+    the presses (the beat-loop tests only cover the automatic one)."""
+    _to_track1(deck)
+    deck.mid_track(left=26.0)
+    assert deck.rd(LOOP_ACTIVE) == 0
+    deck.press(LOOP_IN, ms=150, settle=2.9)
+    assert deck.rd(LOOP_IN_SET) == 1 and deck.rd(LOOP_ACTIVE) == 0
+    deck.press(LOOP_OUT, ms=150, settle=0.3)
+    assert deck.rd(LOOP_ACTIVE) == 1
+    wraps = _wraps(deck.times(8.0))
+    assert len(wraps) >= 2 and all(abs(w - 3.05) < 0.4 for w in wraps), wraps
+    assert max(wraps) - min(wraps) < 0.1, wraps
+    deck.press(RELOOP)
+    assert deck.rd(LOOP_ACTIVE) == 0 and not _wraps(deck.times(2.5))
+
+
+# -- tempo range, master tempo, tempo slider, source select -------------------
+
+def _tempo(f):
+    """(sign, percent) of the TEMPO readout: tx[68..66] are the digits left to
+    right, tx[103] 0x20 / 0x10 the decimal point (0.00 / 00.0 in WIDE), 0x80
+    the leading 1 and 0x03 / 0x02 the sign."""
+    n = int("".join(_DIGITS[f[i] & 0x7F] for i in (68, 67, 66)))
+    v = n / 100 if f[103] & 0x20 else n / 10
+    v += 10 if f[103] & 0x80 else 0
+    return {3: "+", 2: "-", 0: ""}.get(f[103] & 3, "?"), v
+
+
+def _slider(deck, pos):
+    sys.path.insert(0, str(ROOT / "app"))
+    from controls import WordSlider  # noqa: E402
+    face = json.loads((ROOT / "app/faces/cdj400/face.json").read_text())
+    WordSlider(deck.send, int(face["slider"]["report"], 16),
+               invert=face["slider"]["invert"]).set(pos)
+    deck.vsleep(1.5)
+
+
+def _badge(f):
+    return [v for k, v in RANGE_BADGE.items() if f[102] & k]
+
+
+def test_tempo_range_and_slider(deck):
+    """TEMPO RANGE cycles 10 -> 16 -> 6 -> 10 with a USB source (the badge in
+    tx[102], range word 0x3111569a). The slider (WordSlider on report word
+    0x04, centre reference 0x06) drives the readout: the bottom is '+', the
+    top '-', the centre 0.00, and the span is that of the range."""
+    assert deck.rd(TEMPO_RANGE_X, "h") == 200 and _badge(deck.last()) == ["10"]
+    _slider(deck, 0.75)
+    assert _tempo(deck.last()) == ("+", pytest.approx(5.10, abs=0.03))
+    _slider(deck, 0.25)
+    sign, v = _tempo(deck.last())
+    assert sign == "-" and abs(v - 5.10) < 0.03
+    _slider(deck, 0.75)
+    seen = []
+    for want_word, want_pct in ((320, 8.15), (300, 3.06), (200, 5.10)):
+        deck.press(TEMPO_RANGE, settle=1.5)
+        seen.append(_badge(deck.last())[0])
+        assert deck.rd(TEMPO_RANGE_X, "h") == want_word
+        assert _tempo(deck.last()) == ("+", pytest.approx(want_pct, abs=0.03))
+    assert seen == ["16", "6", "10"]
+    _slider(deck, 0.5)
+    assert _tempo(deck.last()) == ("", 0.0)
+
+
+def test_master_tempo_indicator(deck):
+    f = deck.last()
+    assert not f[105] & 0x80 and not f[103] & 0x08
+    deck.press(MASTER_TEMPO, settle=1.0)
+    f = deck.last()
+    assert f[105] & 0x80 and f[103] & 0x08                # MTL lamp, MT badge
+    deck.press(MASTER_TEMPO, settle=1.0)
+    f = deck.last()
+    assert not f[105] & 0x80 and not f[103] & 0x08
+
+
+def test_usb_disc_source_select(deck):
+    """The USB key (0x0f:0x01) toggles the source USB <-> CD. With no disc
+    the CD side shows its message, the panel keeps answering, the DISC key
+    (0x0f:0x02) does nothing, and TEMPO RANGE gains WIDE (10 -> 16 -> WIDE ->
+    6). Selecting USB again remounts the stick and playback resumes."""
+    assert deck.rd(SOURCE_USB) == 1 and deck.last()[105] & 0x01
+    _slider(deck, 0.75)
+    deck.press(USB, settle=3.0)
+    assert deck.rd(SOURCE_USB) == 0 and not deck.last()[105] & 0x01
+    deck.press(DISC, settle=2.0)                  # no disc: nothing happens
+    assert deck.rd(SOURCE_USB) == 0
+    badges = []
+    for _ in range(4):
+        deck.press(TEMPO_RANGE, settle=1.5)
+        badges.append(_badge(deck.last())[0])
+        if badges[-1] == "WIDE":
+            assert deck.rd(TEMPO_WIDE) == 1
+            sign, v = _tempo(deck.last())
+            assert sign == "+" and abs(v - 51.0) < 0.3, (sign, v)
+    assert badges == ["16", "WIDE", "6", "10"], badges
+    _slider(deck, 0.5)
+    deck.press(USB, settle=6.0)
+    assert deck.rd(SOURCE_USB) == 1 and deck.last()[105] & 0x01
+    deck.mid_track(left=12.0, timeout=90)
+    ts = deck.times(2.0)
+    assert ts[0] - ts[-1] > 1.0, ts

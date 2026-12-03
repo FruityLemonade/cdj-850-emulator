@@ -713,6 +713,14 @@
           "name": "loop_active_flag"
         },
         {
+          "address": "31115614",
+          "name": "tempo_range_wide_flag"
+        },
+        {
+          "address": "3111569a",
+          "name": "tempo_range_word"
+        },
+        {
           "address": "311155f1",
           "name": "cue_in_set_flag"
         },
@@ -1043,6 +1051,16 @@
           "address": "3102e73c",
           "type": "PLATE",
           "text": "Handles panel mode keys in _DAT_31ed63f2 (VINYL MODE 0x0400, TEMPO RANGE 0x0200, MASTER TEMPO 0x0100, DISC EJECT 0x0004, MEMORY 0x0002, CALL 0x0001) and DIRECTION REV (_DAT_31ed63f0 & 0x8000). Also TIME MODE (byte18 0x20): short = time_mode_remain toggle, hold >= 1 s = auto_cue_flag toggle; TEXT MODE (byte18 0x10): short = text page, hold >= 1 s = UTILITY (ui_mode 2, 3 while editing a value). MEMORY (w8 0x0002) stores on release, then waits for the worker ACK that clears memory_store_pending."
+        },
+        {
+          "address": "3102e7cc",
+          "type": "EOL",
+          "text": "TEMPO RANGE (_DAT_31ed63f2 & 0x200) steps tempo_range_word 0x3111569a (200 = 10 %, 0x140 = 16 %, 300 = 6 %) and tempo_range_wide_flag 0x31115614. USB source (0x311155e8 = 1): 10 -> 16 -> 6 -> 10. CD source (0x311155e8 = 0): 10 -> 16 -> WIDE -> 6 -> 10. Verified live (tests/test_cdj400_controls.py)."
+        },
+        {
+          "address": "31032264",
+          "type": "PLATE",
+          "text": "Tempo slider poll: wiper word _DAT_31ed6404 (RX report word 0x04) against centre reference _DAT_31ed6406 (word 0x06), both >> 6 to 10 bits; ignored while the reference is 0 or the wiper is outside 0x0b..0x3f4. Wiper below the reference = '+' tempo. Scale per range: 6 % x2, 10 % x5, 16 % x5, WIDE x50 (0.01 % units, tempo_range_word 0x3111569a / tempo_range_wide_flag 0x31115614)."
         },
         {
           "address": "310327c0",
