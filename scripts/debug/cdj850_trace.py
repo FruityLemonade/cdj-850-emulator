@@ -174,6 +174,57 @@ class Gdb:
         self._send("c")
         return r
 
+    def setregs(self, vals):
+        """Write r0..pr with P packets until a read back agrees (one pass leaves r4/r5 at their
+        old values on this stub: the write is lost, a second one sticks)."""
+        for _ in range(4):
+            for i, v in enumerate(vals[:18]):
+                assert self.cmd("P%x=%08x" % (i, v)) == "OK", i
+            q = list(self.regs().values())
+            if q[:18] == list(vals[:18]):
+                return
+        raise AssertionError("registers did not take: %s" % [(i, hex(q[i]), hex(vals[i])) for i in range(18) if q[i] != vals[i]])
+
+    def call(self, fn, *args, trap, timeout=120):
+        """Call a firmware function synchronously (the guest was continued with "c"): halt, save
+        the register file, run fn(args) on the halted context's own stack, restore, continue.
+        An int argument goes in r4.., bytes are copied below the stack pointer and passed as a
+        pointer. `trap` is a code address nothing executes (a breakpoint there catches the
+        return; pr points at it). Returns r0 as a signed 32-bit value. Call it at a quiet moment
+        (the stick idle): the guest is halted wherever it happens to be, and fn runs there."""
+        self.stop()
+        saved = self.cmd("g")
+        n = len(saved) // 8
+        word = lambda i: int(saved[8 * i:8 * i + 8], 16)
+        sp = word(15) - 0x400                      # the callee's frame grows down from here
+        data, vals = word(15) - 0x200, []          # argument bytes live between the two
+        for a in args:
+            if isinstance(a, (bytes, bytearray)):
+                assert self.cmd("M%x,%x:%s" % (data, len(a), bytes(a).hex())) == "OK"
+                a, data = data, (data + len(a) + 3) & ~3
+            vals.append(a & 0xFFFFFFFF)
+        assert data <= word(15) - 0x10
+        new = [word(i) for i in range(n)]
+        new[16], new[17], new[15] = fn, trap, sp
+        for i, v in enumerate(vals):
+            new[4 + i] = v
+        self.setregs(new)
+        self.watch(trap, 2, 0)
+        try:
+            try:
+                reply = self.cmd("c", timeout)
+            except TimeoutError:
+                self.stop()
+                raise
+            assert reply.startswith("T"), reply
+            r = self.regs()
+            assert r["pc"] == trap and r["r15"] == sp, (hex(r["pc"]), hex(r["r15"]))
+        finally:
+            self.unwatch(trap, 2, 0)
+            self.setregs([word(i) for i in range(n)])
+            self._send("c")
+        return r["r0"] - (1 << 32) if r["r0"] & 0x80000000 else r["r0"]
+
     def detach(self):
         try:
             self._send("D")
