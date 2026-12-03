@@ -19,29 +19,23 @@ Each window drives its own deck. The mouse is the touch screen.
 | `V` | SLIP | `Z` | REVERSE |
 | `J` | JOG MODE | | |
 
-Not every key is mapped on the older players yet. On the XDJ-700, XDJ-1000 and
-CDJ-900NXS only `U` (USB), `Enter` (the select knob's push) and `Space`
-(PLAY) are: `U` and seven `Enter`s load the first track. The CDJ-900 also has
-`↑` / `↓`, `,` (TRACK back), `[` / `]` (SEARCH), `B`, `T`, `I`, `M`, `L` and
-`D`; `U` and four `Enter`s load the first track. `C` (CUE) and `Esc` (BACK)
-are mapped, but the emulated CDJ-900 does not react to them yet. The CDJ-850
-supports the full keyboard table above (plus `1`–`4` for auto beat loops 1/2/4/8),
-the virtual deck app (`./start.sh --model cdj850 --app`), and scripted panel
-events (`CDJ850_PANEL_SCRIPT`, see [CDJ-850](../README.md#cdj-850)).
+Keyboard bindings vary by model. See the [quick start](../README.md#quick-start)
+for CDJ-850 and CDJ-350 USB browsing, and the [CDJ-400 bring-up notes](cdj400.md)
+for the CDJ-400 panel bridge.
 
 <a id="virtual-deck"></a>
 
 ## The virtual deck app
 
-<p align="center">
-<img src="img/app-deck.png" alt="The virtual deck app: a drawn NXS2-style player, a track loaded and playing, PLAY and CUE lit, a loop active" height="480">
-</p>
+| CDJ-850 | CDJ-350 | CDJ-400 |
+|---|---|---|
+| <a href="img/decks/cdj850-face.png"><img src="img/decks/cdj850-face.png" alt="CDJ-850 virtual deck playing a USB track" width="270"></a> | <a href="img/decks/cdj350-face.png"><img src="img/decks/cdj350-face.png" alt="CDJ-350 virtual deck playing a USB track" width="270"></a> | <a href="img/decks/cdj400-face.png"><img src="img/decks/cdj400-face.png" alt="CDJ-400 virtual deck playing a USB track with the playback time and panel lamps lit" width="270"></a> |
 
-A full player drawn around the emulated screen instead of a bare window:
-source and browse keys, the rotary selector, hot cue pads, the loop section,
-CUE and PLAY, a jog with its centre display, the tempo fader. Everything on
-it is drawn by the app itself; no photo, logo or artwork of the real unit is
-used.
+For USB browsing, see the [CDJ-850 browser](img/decks/cdj850-browse.png) and
+[CDJ-350 browser](img/decks/cdj350-browse.png).
+
+Each deck shows the firmware display and the model's controls, including
+the source buttons, selector, transport, jog wheel and tempo fader.
 
 ```sh
 ./start.sh --app          # or CDJ_APP=1 in cdj.conf; --no-app for the plain window
