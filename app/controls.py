@@ -217,7 +217,9 @@ class TempoSlider:
 
     The report byte (0x04) is PARTIAL in cdj_actions: the firmware takes it
     into its tempo word, but the TEMPO readout has not been seen to follow.
-    Which end is which byte value is not established either.
+    Which end is which byte value is not established either. (The CDJ-400
+    face does not use this: it sends a word, see WordSlider, and its readout
+    follows -- tests/test_cdj400_controls.py.)
     """
 
     DETENT = 0.015

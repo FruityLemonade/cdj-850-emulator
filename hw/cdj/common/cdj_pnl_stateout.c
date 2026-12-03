@@ -7,7 +7,11 @@
  * Same datagram the CDJ-2000NXS2 sends (boards/nxs2/host_io.c), for the
  * boards whose frame is shorter (the CDJ-400 sends 114 bytes). A changed frame goes out at most every
  * 20 ms and an unchanged one is repeated every second; with no relay bound
- * the sends fail harmlessly.
+ * the sends fail harmlessly. Throttling runs on QEMU_CLOCK_VIRTUAL, so it
+ * follows guest time (also under -icount). With CDJ_PANEL_STATECLK set, each
+ * frame is preceded by a "clk <virtual ms>" datagram, for tests that measure
+ * in guest time; it is off by default because other readers of the socket
+ * only know "pnl" / "pnl2".
  */
 #define PNL_MAX_FRAME 128
 
@@ -18,6 +22,7 @@ typedef struct PanelStateReport {
 
 static struct {
     bool parsed;
+    bool clk;
     int fd;
     PanelStateReport first, second;
 } stateout = { .fd = -1 };
@@ -28,6 +33,7 @@ static void stateout_connect(void)
     g_autofree char *derived = NULL;
 
     stateout.parsed = true;
+    stateout.clk = getenv("CDJ_PANEL_STATECLK") != NULL;
     if (!p || !*p) {
         const char *keys = getenv(CDJ_PANELKEY_ENV);
         const char *at = keys ? strstr(keys, "panel-keys") : NULL;
@@ -47,7 +53,7 @@ static void stateout_send(PanelStateReport *report, const char *prefix,
                           const uint8_t *frame, unsigned len)
 {
     char msg[sizeof(report->last)];
-    int64_t now = qemu_clock_get_ms(QEMU_CLOCK_REALTIME);
+    int64_t now = qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL);
     size_t header;
     unsigned k;
 
@@ -66,6 +72,12 @@ static void stateout_send(PanelStateReport *report, const char *prefix,
     }
     g_strlcpy(report->last, msg, sizeof(report->last));
     report->sent_ms = now;
+    if (stateout.clk) {
+        char clk[32];
+
+        snprintf(clk, sizeof(clk), "clk %" PRId64, now);
+        (void)send(stateout.fd, clk, strlen(clk), 0);
+    }
     (void)send(stateout.fd, msg, strlen(msg), 0);
 }
 
