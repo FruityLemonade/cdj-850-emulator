@@ -27,3 +27,4 @@ qemu-build-m68k/
 build/
 runs/
 env.sh
+sites/
