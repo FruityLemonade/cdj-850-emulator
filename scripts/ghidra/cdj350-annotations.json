@@ -482,6 +482,18 @@
         {
           "address": "0c036924",
           "name": "browse_ui_refresh_loaded_mark"
+        },
+        {
+          "address": "0c000eec",
+          "name": "anlz_open"
+        },
+        {
+          "address": "0c069058",
+          "name": "panel_indicator_pack"
+        },
+        {
+          "address": "0c0675cc",
+          "name": "phase_meter_write"
         }
       ],
       "labels": [
@@ -1004,6 +1016,38 @@
         {
           "address": "0c991f54",
           "name": "browse_client_ptr"
+        },
+        {
+          "address": "0c00262c",
+          "name": "anlz_open_pool"
+        },
+        {
+          "address": "0c0654f4",
+          "name": "panel_indicator_pack_pool"
+        },
+        {
+          "address": "0c05fcb4",
+          "name": "phase_meter_write_pool"
+        },
+        {
+          "address": "0c9b8188",
+          "name": "position_bar_staging"
+        },
+        {
+          "address": "0c9b89f4",
+          "name": "panel_text_cells_row1"
+        },
+        {
+          "address": "0c9b8a48",
+          "name": "panel_text_cells_row2"
+        },
+        {
+          "address": "0c13eb3a",
+          "name": "panel_text_cell_font"
+        },
+        {
+          "address": "0c140368",
+          "name": "phase_meter_glyphs"
         }
       ],
       "comments": [
@@ -1521,6 +1565,21 @@
           "address": "0c02d7c0",
           "type": "PLATE",
           "text": "browse_client_fetch_rows(client, &n, top, cursor, &count): fills the 8-row window through pool 0x0C02DA90 (db_client_render_request), one 0x114-byte row each. Scrolling inside the window sends no request [static + emu]."
+        },
+        {
+          "address": "0c068b82",
+          "type": "PLATE",
+          "text": "Renders text columns 2..14 of both text rows into 5x7 cells (row 1 at 0x0C9B89F4, row 2 at 0x0C9B8A48, 6 bytes each; font 0x0C13EB3A), only when stock redraws the rows. The real panel draws these cells, not the ASCII rows."
+        },
+        {
+          "address": "0c0675cc",
+          "type": "PLATE",
+          "text": "INFO page 2 beat meter: while 0x0C9B8ABF is set, writes glyphs from 0x0C140368 into the spare bytes of the other panel pages, drawn over the text cells. The loudness mod skips it (pool 0x0C05FCB4) while its graph owns page 2."
+        },
+        {
+          "address": "0c000eec",
+          "type": "PLATE",
+          "text": "Opens the track's ANLZ .DAT for the beat grid (pool 0x0C00262C). The loudness mod reads PWAV and PWV2 after it and seeks back to 0."
         }
       ]
     }
