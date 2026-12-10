@@ -1752,6 +1752,11 @@
           "text": "USB WAV decode block (codec type 5 of usb_decoder_read; the file-level read is wav_pcm_read, 0x0C0BE3E4): takes the next chunk of the file buffer (0x0C0592A6) and writes it to the output buffer: 24-bit (bits-per-sample byte +0x55 = 0x18, set by wav_header_parse) reduced to 16-bit samples bytewise by keeping bytes 1-2 of each 3 (the top 16 bits, truncated, no rounding or dither; the flac mod cuts 24-bit FLAC the same way), 16-bit copied with memcpy (mono duplicated to both channels), then every 16-bit sample byte-swapped in place (little-endian WAV to big-endian). The output buffer is in the uncached SDRAM mirror, so the swap is one uncached read and one uncached write per sample: ~5.5M of each, about 80% of all uncached accesses in a USB play run, which the emulator cannot show [static + emu: call trace, cache model]."
         },
         {
+          "address": "0c0590ee",
+          "type": "EOL",
+          "text": "wav_decode_block swap limit r7 = ((src_bytes*16)/bits)*2/channels: this shll r7 doubles it, so r7 counts output BYTES while the swap loop (0x0C0590F6..0x0C05910A, one halfword per pass) counts halfwords: 2,560 B swapped per 1,280-B block, the upper half stale buffer data nobody reads (pcm_rate_copy takes 1,280 B). wav_swap_half turns the shll into a nop [static, emu: sentinel fill of 0x0DFE0000, all formats]."
+        },
+        {
           "address": "0c05d208",
           "type": "PLATE",
           "text": "Creates a play-history index/file (CDJINDX%d.PDJ / CDJ%05d, MPJINDX%d.PDJ / MPJ%05d) with mode \"w\" (pool 0x0C05D508) and writes a 0x18-byte \"PIONEER \" header and a record [static]."
