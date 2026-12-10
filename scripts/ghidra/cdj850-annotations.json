@@ -2584,7 +2584,7 @@
         {
           "address": "0c0efb9a",
           "type": "PLATE",
-          "text": "pcm_ring_write(src, frames): copies stereo frames into the PCM ring at pcm_ring_or_update_buffer: 0x961 slots of 0x24C frames (0x930 bytes, one CD-DA sector of PCM each), advancing the slot index and wrapping after slot 0x960. The third copy of every PCM byte in USB playback. Called from 0x0C0C02D4 [static + emu]."
+          "text": "pcm_ring_write(src, frames): copies stereo frames into the PCM ring at pcm_ring_or_update_buffer, one 0x24C-frame slot (0x930 bytes, one CD-DA sector of PCM) at a time, from the private slot u16 0x0CE6DB94 and frame position u32 0x0CE6DB90. The slot variable wraps to 0 only after slot 2400 (cmp/gt 2400 at 0x0C0EFBF2), i.e. this function alone has 0x961 slots; everything else (feeder, 0x0C7F645C/645E/6460, sector table, job counter 0x0CE5AC44) is mod 2400. Stock never writes physical slot 2400: the job layer clamps a decode job at the ring end, so the slot variable only reads 2400 between the last write to slot 2399 and the next pcm_ring_set_sector(0) [emu: CALL restart at slot 120, jobs of 300, the job at 2320 stops at 2399]. The third copy of every PCM byte in USB playback. Called from 0x0C0C02D4 [static + emu]."
         },
         {
           "address": "0c0f01dc",
@@ -2919,7 +2919,7 @@
         {
           "address": "0c0efb8e",
           "type": "PLATE",
-          "text": "pcm_ring_set_sector(n): sets the decoder's ring write position to sector n (called from usb_decode_fill via pool 0x0C0BF818)."
+          "text": "pcm_ring_set_sector(n): sets the decoder's ring write position to sector n (slot u16 0x0CE6DB94 = n, frame position u32 0x0CE6DB90 = 0); called from usb_decode_fill via pool 0x0C0BF818 once per decode job, which is what brings the slot variable back into 0..2399 after it reached 2400."
         },
         {
           "address": "0c01d10a",
@@ -3978,6 +3978,14 @@
         {
           "address": "0ce5ac44",
           "name": "mp3act_ring_start_sector"
+        },
+        {
+          "address": "0ce6db94",
+          "name": "pcm_ring_write_slot"
+        },
+        {
+          "address": "0ce6db90",
+          "name": "pcm_ring_write_pos"
         },
         {
           "address": "0c7f670e",
