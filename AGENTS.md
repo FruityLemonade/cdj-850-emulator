@@ -8,7 +8,7 @@ For project tasks that use subagents or orchestrator mode, route data-gathering 
 
 When working on CDJ-850 hardware, firmware, or emulator behavior, consult the service manual digest alongside PyGhidra (`pyghidra-mcp`) and SCIF1 captures:
 
-- **Service manual agent reference:** `docs/cdj850-service-manual.md`, a structured digest of the Pioneer CDJ-850 service manual (`f70e4d.pdf`, RRV4128), and `docs/cdj850-modding.md` for reverse-engineered firmware internals and modding hooks.
+- **Service manual agent reference:** `docs/cdj850-service-manual.md`, a structured digest of the Pioneer CDJ-850 service manual (`f70e4d.pdf`, RRV4128), and `docs/cdj850-modding.md` in the [cdj-850-mods repo](https://github.com/FruityLemonade/cdj-850-mods) (the firmware mods live there, not here) for reverse-engineered firmware internals and modding hooks.
 - Check `docs/cdj850-service-manual.md` before guessing or re-deriving IC/board mappings, MAIN CPU (`IC103`, SH7263) and Panel CPU (`IC1007`) pin/net maps, user settings in flash, boot/power-on sequence, error codes, service modes, firmware update/recovery, USB switching, signal levels, waveforms/timing, power rails, or PDF page references.
 
 ## CDJ-350
@@ -33,8 +33,12 @@ Whenever you discover or confirm a function, RAM or flash address, pool word, ta
 
 | Player | Annotation bundle | Keep consistent with |
 | --- | --- | --- |
-| CDJ-850 | `scripts/ghidra/cdj850-annotations.json` | `docs/cdj850-modding.md` and `mods/payload/include/c850.h` |
+| CDJ-850 | `scripts/ghidra/cdj850-annotations.json` | `docs/cdj850-modding.md` and `mods/payload/include/c850.h` in the cdj-850-mods repo (`CDJ_MODS`, or `../cdj-850-mods`) |
 | CDJ-350 | `scripts/ghidra/cdj350-annotations.json` | `docs/cdj350.md` |
 | CDJ-400 | `scripts/ghidra/cdj400-annotations.json` | `docs/cdj400.md` |
 
 Place comments at addresses inside the imported image. Labels may name RAM addresses. Validate the JSON and keep firmware bytes out of the bundle.
+
+## Firmware mods live in a separate repo
+
+The CDJ-850 and CDJ-350 mods, their tests, the SH toolchain script and the modding docs are in [cdj-850-mods](https://github.com/FruityLemonade/cdj-850-mods), not here. The emulator finds a checkout through `$CDJ_MODS`, else a sibling `../cdj-850-mods` (`launcher/layout.py: find_mods`); without one it sets up, starts and runs stock firmware, and the mod features say a checkout is needed. Tests that need the mods skip with "(needs CDJ_MODS)". The mods repo's live tests use `CDJ_EMULATOR=<this checkout>`.

@@ -138,7 +138,7 @@ so it takes as long as `decks2`; after that a deck takes a minute and a half.
 | `hw/cdj/boards/cdj900/` and `hw/cdj/m16c/` | the CDJ-900: the CDJ-2000's MAIN board with its M16C display micro (core, SoC and the display model), experimental |
 | `hw/cdj/boards/cdj850/` | the CDJ-850: SH7263 (SH-2A) MAIN board with SCIF1 panel peer, DATA FL display renderer, SSI audio, USB-A/USB-B and a DSP56371 core, experimental |
 | `hw/cdj/boards/xdj1000/` | the XDJ-700, XDJ-1000 and CDJ-900NXS: their SH7724 MAIN board with its LCD controller and graphics blocks, experimental |
-| `mods/` | the [mods](mods.md), one folder each, and the tools that patch them into the display and MAIN firmware |
+| `mods/` (not here: the [cdj-850-mods](https://github.com/FruityLemonade/cdj-850-mods) repo, found through `CDJ_MODS` or `../cdj-850-mods`) | the mods, one folder each, and the tools that patch them into the display and MAIN firmware |
 | `models/` | one profile per player, read by the firmware and launch scripts (see `models/README.md`) |
 | `hw/cdj/c6x/` | the C66x DSP core, its SoC peripherals, the JIT generator (`tools/`) and unit tests |
 | `patches/` | the changes to QEMU 11.1.2 itself |

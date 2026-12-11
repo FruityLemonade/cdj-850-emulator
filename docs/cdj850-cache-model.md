@@ -163,7 +163,7 @@ Where the playback time goes (USB WAV, profile plus a call trace of
   (`0x0C1105D4`) and `memset` (`0x0C1106EC`) top the line-fill ranking:
   1. `wav_decode_block` (`0x0C058FF2`) copies the file buffer into the output buffer
      at `0x2DFE0000`, in the uncached mirror (see the uncached-buffer map in
-     [cdj850-modding.md](cdj850-modding.md#uncached-buffers--dma-map)).
+     [cdj850-modding.md](https://github.com/FruityLemonade/cdj-850-mods/blob/main/docs/cdj850-modding.md#uncached-buffers--dma-map)).
   2. `pcm_rate_copy` (`0x0C0F95E6`) copies it out at 44.1 kHz; other rates are
      resampled.
   3. `pcm_ring_write` (`0x0C0EFB9A`) copies it into the CD-sector-sized slots of
@@ -192,7 +192,7 @@ probes and `payload_demo` are left out.
 | Run | Fetches | I-miss | O-read miss | DMA armed | Findings |
 | --- | --- | --- | --- | --- | --- |
 | Boot to `NO DISC` | 373 M | 0.10% | 0.61% | 0 | 0 |
-| FLAC folder: load `Candidate.flac`, play the whole 18 s file (`mods/flac/probe.py --recipe folder`) | 4.6 G | 0.11% | 0.43% | 7,379 | 0 |
+| FLAC folder: load `Candidate.flac`, play the whole 18 s file (`cdj-850-mods/mods/flac/probe.py --recipe folder`) | 4.6 G | 0.11% | 0.43% | 7,379 | 0 |
 | FLAC export: WAV and FLAC, cue, call, beat loop, reverse, vinyl, jog, master tempo (`--recipe export`) | 8.6 G | 0.13% | 0.48% | 21,738 | 0 |
 | Loops: auto beat loop, CALL halve and double, LOOP IN/OUT, MEMORY, quantize toggle (saved), INFO, TEMPO to WIDE, next track | 12.2 G | 0.12% | 0.33% | 16,296 | 0 |
 | Hot cues: mode on (saved), jump A, record C, loop B, delete A, record A, paused jump, mode off (saved) | 10.7 G | 0.12% | 0.34% | 16,619 | 0 |

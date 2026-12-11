@@ -11,7 +11,7 @@ inputs. The bundles contain annotation metadata only.
 | `cdj400-annotations.json` | CDJ-400 v1.33 (`CDJ400.HEX`) | flash and MAIN (see [the CDJ-400 notes](../../docs/cdj400.md)) |
 
 1. Prepare your own firmware extracts. See the
-   [firmware layout and DSP bootstrap notes](../../docs/cdj850-modding.md);
+   [firmware layout and DSP bootstrap notes](https://github.com/FruityLemonade/cdj-850-mods/blob/main/docs/cdj850-modding.md);
    the CDJ-350 update has the same layout. For CDJ-400, see the firmware
    preparation command in the [CDJ-400 notes](../../docs/cdj400.md#4-build--run-phase-1-bring-up).
 2. Import the files you want to annotate into a local Ghidra project as raw
