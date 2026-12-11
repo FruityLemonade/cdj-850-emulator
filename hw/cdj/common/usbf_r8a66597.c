@@ -229,14 +229,27 @@ static int cdj_usbf_send(CdjUsbfState *s, unsigned pipe, uint8_t *buf,
     return (int)n;
 }
 
-/* One OUT packet into the FIFO side, refused while the last one is unread. */
+/* One OUT packet into the FIFO side, refused while the last one is unread.
+ * With DBLB the second buffer (kept in sie) takes the next packet while the
+ * CPU reads the first; it reaches the FIFO side once the first is read out. */
 static int cdj_usbf_receive(CdjUsbfState *s, unsigned pipe, const uint8_t *buf,
                             unsigned len)
 {
     CdjUsbfPipe *p = &s->pipe[pipe];
 
-    if (p->pos < p->len || len > sizeof(p->fifo)) {
+    if (len > sizeof(p->fifo)) {
         return CDJ_USBF_NAK;
+    }
+    if (p->pos < p->len) {
+        if (!pipe || !(s->pipecfg[pipe] & CDJ_USBF_DBLB) || p->sie_valid) {
+            return CDJ_USBF_NAK;
+        }
+        memcpy(p->sie, buf, len);
+        p->sie_len = len;
+        p->sie_pos = 0;
+        p->sie_valid = true;
+        s->reg[CDJ_USB_BRDYSTS / 2] |= 1u << pipe;
+        return (int)len;
     }
     memcpy(p->fifo, buf, len);
     p->len = len;
@@ -534,6 +547,14 @@ static uint64_t cdj_usbf_read(void *opaque, hwaddr off, unsigned size)
         for (i = 0; i < size && p->pos < p->len; i++) {
             v |= (uint64_t)p->fifo[p->pos++] << (8 * i);
         }
+        /* A receiving pipe's second buffer moves up once the first is read. */
+        if (p->pos == p->len && p->sie_valid &&
+            !cdj_usbf_transmits(s, s->port_pipe[port])) {
+            memcpy(p->fifo, p->sie, p->sie_len);
+            p->len = p->sie_len;
+            p->pos = 0;
+            p->sie_valid = false;
+        }
         return v;
     }
 
@@ -557,7 +578,7 @@ static uint64_t cdj_usbf_read(void *opaque, hwaddr off, unsigned size)
                                         : p->pos < p->len) {
             v |= CDJ_USB_BSTS;
         }
-        if (pipe && p->sie_valid) {
+        if (pipe && p->sie_valid && cdj_usbf_transmits(s, pipe)) {
             v |= CDJ_USBF_INBUFM;
         }
     } else {
@@ -780,8 +801,9 @@ static void cdj_usbf_dump(Notifier *n, void *unused)
                 s->reg[CDJ_USB_INTENB0 / 2], s->reg[CDJ_USB_USBADDR / 2]);
     for (pipe = 1; pipe < CDJ_USB_NR_PIPES; pipe++) {
         if (s->pipecfg[pipe]) {
-            info_report("usbf: pipe %u cfg=0x%04x maxp=0x%04x ctr=0x%04x",
-                        pipe, s->pipecfg[pipe], s->pipemaxp[pipe],
+            info_report("usbf: pipe %u cfg=0x%04x buf=0x%04x maxp=0x%04x "
+                        "ctr=0x%04x", pipe, s->pipecfg[pipe], s->pipebuf[pipe],
+                        s->pipemaxp[pipe],
                         s->reg[CDJ_USB_PIPECTR(pipe) / 2]);
         }
     }
