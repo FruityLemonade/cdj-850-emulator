@@ -28,7 +28,7 @@ skipped when it is already done:
 6. **Your setup**: one deck or two, Pro DJ Link, sound, a MIDI controller;
    saved to `cdj.conf`.
 7. **Mods**: small on/off tweaks to how the deck behaves. Take the defaults in
-   one answer or choose each (see [Mods](mods.md)); saved alongside your setup.
+   one answer or choose each (see [Mods](https://github.com/FruityLemonade/cdj-850-mods/blob/main/docs/mods.md)); saved alongside your setup. The mods come from a [cdj-850-mods](https://github.com/FruityLemonade/cdj-850-mods) checkout, found through `CDJ_MODS` or a sibling `../cdj-850-mods` folder; without one this step is skipped and the deck runs stock firmware.
 
 ## On macOS
 

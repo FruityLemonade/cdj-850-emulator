@@ -22,9 +22,9 @@
 #   5 DSP module      nothing to build: the CDJ-850's DSP56371 runs in-process
 #   6 your setup      nothing to ask: the CDJ-850 starts as one window with your
 #                     stick; the player is saved to cdj.conf, which ./start.sh uses
-#   7 mods            the CDJ-850 firmware mods (see docs/mods.md and
-#                     mods/<mod>/mod.conf), all defaults in one answer or one
-#                     at a time, saved alongside your setup
+#   7 mods            the CDJ-850 firmware mods, from a cdj-850-mods checkout
+#                     ($CDJ_MODS or ../cdj-850-mods; skipped without one):
+#                     all defaults in one answer or one at a time, saved alongside your setup
 #
 # options:
 #   --dry-run              print what would happen; run and write nothing

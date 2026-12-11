@@ -237,7 +237,7 @@ keys are read by the panel CPU, which the emulator stands in for over
 SCIF1 (`xc/panel_peer.c`). Mode entry is scripted by holding the key
 combination at `0 ms` with `CDJ850_PANEL_SCRIPT` (for example,
 `CDJ850_PANEL_SCRIPT=0:+usb,0:+reloop,8000:-usb,8000:-reloop` enters mode 4,
-the USB firmware updater; see [docs/cdj850-modding.md](cdj850-modding.md)).
+the USB firmware updater; see [cdj-850-mods/docs/cdj850-modding.md](https://github.com/FruityLemonade/cdj-850-mods/blob/main/docs/cdj850-modding.md)).
 
 ### 5.1 Panel diagnosis screen (mode 1, §6.3 [1])
 
@@ -283,7 +283,7 @@ The key's LED lights while it is held. Key → LED → displayed name
 | Tempo slider | — | bar on the playing-address (■) | moving to − grows it |
 | VINYL SPEED ADJUST | — | VOLUME bar, 8 steps | full CW → jog load mode |
 
-The display-integration work ([docs/cdj850-modding.md](cdj850-modding.md))
+The display-integration work ([cdj-850-mods/docs/cdj850-modding.md](https://github.com/FruityLemonade/cdj-850-mods/blob/main/docs/cdj850-modding.md))
 notes an "all-on service mode" display legend reference photo. That matches the
 all-on test page here.
 
@@ -485,7 +485,7 @@ V+12, V+5R6, V+1R2, V+1R25, V+3R3_S, V-10_A, V+3R3_SW, V+6R6_FL and V+38.
 | PCB layouts | 94–117 |
 | PCB parts list | 118–122 |
 
-**Questions the manual does not answer (see [docs/cdj850-modding.md](cdj850-modding.md) for the firmware-derived maps):**
+**Questions the manual does not answer (see [cdj-850-mods/docs/cdj850-modding.md](https://github.com/FruityLemonade/cdj-850-mods/blob/main/docs/cdj850-modding.md) for the firmware-derived maps):**
 panel-link frame format and key codes; the servo command set on SRVBUS; the
 flash layout of the boot/loader block vs. the program area; where in flash the
 UTILITY settings live.

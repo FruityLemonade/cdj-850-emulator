@@ -33,7 +33,7 @@ driven by the panel CPU instead of a separate GUI processor. It boots the
 | `MODEL_KERNEL` | the image `scripts/run/boot_main.sh` loads with `-kernel` (default `main_unpacked.bin`) |
 | `MODEL_MAIN_LZSS` | offset of MAIN's LZSS stream in the update (after its 4-byte length) |
 | `MODEL_MAIN_BASE` | where the unpacked MAIN image starts in the main CPU's address space (`0x0C000000`, SDRAM, on the CDJ-850) |
-| `MODEL_UPDATE_WINDOW_END` | where the player's updater stops erasing and programming the MAIN region of a public update (see `mods/modelfw.py`) |
+| `MODEL_UPDATE_WINDOW_END` | where the player's updater stops erasing and programming the MAIN region of a public update (see `cdj-850-mods/mods/modelfw.py`) |
 | `MODEL_FW_STEPS` | the `prepare_firmware.sh` steps to run, in order |
 | `MODEL_EXPECTED` | each output image and its SHA-256 |
 | `MODEL_LAUNCH` | `deck`: one MAIN emulator in one window, started by `launcher/deck.py`. The only launch this tree has |

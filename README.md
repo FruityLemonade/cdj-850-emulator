@@ -148,13 +148,15 @@ The table covers the CDJ-850 and CDJ-350. See [CDJ-400 (experimental)](#cdj-400-
 ### Browser firmware patchers
 
 - **CDJ-850 ([repo](https://github.com/FruityLemonade/cdj-850-mods) · [patcher](https://fruitylemonade.github.io/cdj-850-mods/)):** Builds installable updates from an original `C850MAIN.UPD` (v1.13). Options include **USB WIDE tempo**, **USB FLAC playback** (stereo 16/24-bit at 44.1/48 kHz), **96 and 88.2 kHz WAV/AIFF** (*experimental*, emulator-tested only; filtered down to 44.1 kHz), **Hot cues** (*Experimental build*), **Quantized loops** (block-precise, no drift; QUANTIZE 1, 1/2 or 1/4 beat in UTILITY), **Loop resize**, **Slip mode / Loop roll** (*Experimental build*, loop roll, reverse, VINYL scratch/backspin, and pause; lands on the next quantize point with quantize on), **BPM up to 999**, **BPM decimals**, **BPM lock** (±100%), **Phase meter**, **INFO screen order** (playing BPM, Camelot key, and rekordbox rating), **Browse history & sort**, **Zoomed scrolling waveform** (*Experimental build*), and **Auto standby** (20 to 120 minutes, also on USB with a stick mounted).
-- **CDJ-350 ([repo](https://github.com/FruityLemonade/cdj-350-mods) · [patcher](https://fruitylemonade.github.io/cdj-350-mods/)):** Builds installable updates from an original `C350MAIN.UPD` (v1.14). Options include **USB FLAC playback** (stereo 16/24-bit at 44.1/48 kHz; see the [FLAC documentation](mods/flac/README.md)), **Quantized loops** (block-precise wraps; QUANTIZE and Q SIZE in UTILITY), **INFO track details** (`Title - Artist`, actual BPM with Camelot key, and rekordbox rating), **Played markers and track sort** (BPM or key order in UTILITY > SORT), and **BPM up to 999**. See [CDJ-350 firmware notes](docs/cdj350.md) for each port.
+- **CDJ-350 ([repo](https://github.com/FruityLemonade/cdj-350-mods) · [patcher](https://fruitylemonade.github.io/cdj-350-mods/)):** Builds installable updates from an original `C350MAIN.UPD` (v1.14). Options include **USB FLAC playback** (stereo 16/24-bit at 44.1/48 kHz; see the [FLAC documentation](https://github.com/FruityLemonade/cdj-850-mods/blob/main/mods/flac/README.md)), **Quantized loops** (block-precise wraps; QUANTIZE and Q SIZE in UTILITY), **INFO track details** (`Title - Artist`, actual BPM with Camelot key, and rekordbox rating), **Played markers and track sort** (BPM or key order in UTILITY > SORT), and **BPM up to 999**. See [CDJ-350 firmware notes](docs/cdj350.md) for each port.
 
-The CDJ-350 mods have been tested on a physical deck. The CDJ-850 patcher offers a hardware-tested Standard build and an Experimental build with Hot cues, the zoomed waveform and Slip mode, which have known issues, plus emulator-tested high-rate WAV/AIFF playback. The emulator repository also has a [CDJ-850 exFAT USB mod](mods/exfat/README.md) with emulator coverage for browsing, playback and writes. Build it with the CLI or emulator setup.
+The CDJ-350 mods have been tested on a physical deck. The CDJ-850 patcher offers a hardware-tested Standard build and an Experimental build with Hot cues, the zoomed waveform and Slip mode, which have known issues, plus emulator-tested high-rate WAV/AIFF playback. The emulator repository also has a [CDJ-850 exFAT USB mod](https://github.com/FruityLemonade/cdj-850-mods/blob/main/mods/exfat/README.md) with emulator coverage for browsing, playback and writes. Build it with the CLI or emulator setup.
 
 ### CLI patching, validation & scripting
 
-The repository includes a full firmware patching, repacking, and static validation pipeline for both `C850MAIN.UPD` (v1.13) and `C350MAIN.UPD` (v1.14):
+The firmware patching, repacking, and static validation pipeline, in the [cdj-850-mods](https://github.com/FruityLemonade/cdj-850-mods) repo, covers both `C850MAIN.UPD` (v1.13) and `C350MAIN.UPD` (v1.14):
+
+The mods are not part of this repository. To run them from the emulator (`./setup.sh` asks about them, `./start.sh` applies them), clone [cdj-850-mods](https://github.com/FruityLemonade/cdj-850-mods) next to this checkout (`../cdj-850-mods`) or point `CDJ_MODS` at a clone. Without one the emulator still sets up and runs stock firmware, and says a checkout is needed wherever a mod would apply. The commands below run in that checkout.
 
 - **Build and validate a modded firmware update** (for example `tempo_wide` and `dsp_probe` on CDJ-850, or `flac` on either model):
 
@@ -163,7 +165,7 @@ The repository includes a full firmware patching, repacking, and static validati
   python3 mods/validate.py --model cdj850 --stock path/to/C850MAIN.UPD C850MAIN_MOD.UPD
   ```
 
-- **Load custom code/data into free SDRAM at boot** (`0x0DE00000–0x0DF70000`, up to 1.44 MB) using the [`loader`](mods/loader/README.md) mod (`mods/c850loader.py`):
+- **Load custom code/data into free SDRAM at boot** (`0x0DE00000–0x0DF70000`, up to 1.44 MB) using the [`loader`](https://github.com/FruityLemonade/cdj-850-mods/blob/main/mods/loader/README.md) mod (`mods/c850loader.py`):
 
   ```sh
   CDJ850_LOADER_PAYLOAD=blob.bin python3 mods/patch_update.py --model cdj850 path/to/C850MAIN.UPD C850MAIN_MOD.UPD loader
@@ -219,14 +221,14 @@ The repository includes a full firmware patching, repacking, and static validati
 
 ## Documentation
 
-- [CDJ-850 reverse engineering & modding](docs/cdj850-modding.md): memory map, flash container (`C850MAIN.UPD`), bootloader checksums, SCIF1 panel protocol, DSP56371 SHI/ESAI pipeline, SDRAM layout, and mod hooks
+- [CDJ-850 reverse engineering & modding](https://github.com/FruityLemonade/cdj-850-mods/blob/main/docs/cdj850-modding.md): memory map, flash container (`C850MAIN.UPD`), bootloader checksums, SCIF1 panel protocol, DSP56371 SHI/ESAI pipeline, SDRAM layout, and mod hooks
 - [CDJ-850 service manual reference](docs/cdj850-service-manual.md): hardware IC/board mappings, SH7263 & Panel CPU pin maps, user settings in flash, error codes, service modes, and signal levels
 - [CDJ-350 bring-up and panel protocol](docs/cdj350.md): `C350MAIN.UPD` container, SCIF1 panel link, VFD/indicator pages, lamp bits, and `cdj350` machine notes
 - [CDJ-350 service manual reference](docs/cdj350-service-manual.md): hardware IC/board mappings, `IC501` panel CPU, power rails, and test mode
 - [CDJ-400 bring-up](docs/cdj400.md) and [service manual reference](docs/cdj400-service-manual.md) cover the ColdFire machine, USB, DSP and panel link.
 - [Ghidra annotations](scripts/ghidra/README.md): portable annotation bundles and headless import script for `C850MAIN.UPD` v1.13 and `C350MAIN.UPD` v1.14
-- [Loader mod](mods/loader/README.md): boot-time stub copying custom code/data into free SDRAM (`0x0DE00000–0x0DF70000`)
-- [Mods](docs/mods.md): patching and validating firmware updates, writing code hooks, data patches, DSP patches, and whole-image transforms
+- [Loader mod](https://github.com/FruityLemonade/cdj-850-mods/blob/main/mods/loader/README.md): boot-time stub copying custom code/data into free SDRAM (`0x0DE00000–0x0DF70000`)
+- [Mods](https://github.com/FruityLemonade/cdj-850-mods/blob/main/docs/mods.md): patching and validating firmware updates, writing code hooks, data patches, DSP patches, and whole-image transforms
 - [Setup in detail](docs/setup.md): setup steps, options, and platform notes
 - [Using the deck](docs/using-the-deck.md): keyboard shortcuts, virtual deck controls, and service mode
 - [MIDI controllers](midi/README.md): mapping a MIDI controller and using the deck's USB-MIDI port

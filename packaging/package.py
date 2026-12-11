@@ -4,12 +4,14 @@
 it is unzipped, with nothing to install, and its archive.
 
   usage: python packaging/package.py [--out dist] [--cache DIR] [--cc zig|mingw] [--keep-folder]
+                                  [--mods PATH]
          python packaging/package.py --check <archive>...
 
   CDJ-Emulator/
       CDJ-Emulator.exe       Windows (packaging/cdj_launch.c); CDJ-Emulator.app
                              on macOS, a CDJ-Emulator script on Linux
-      app/                   launcher/, app/, midi/, mods/, scripts/ and the DSP code
+      app/                   launcher/, app/, midi/, scripts/, models/, the mods/ of a
+                             cdj-850-mods checkout when there is one, and the DSP code
                              generator with the core headers it compiles against
       runtime/python/        python-build-standalone, with Pillow, pyfatfs,
                              mido and python-rtmidi
@@ -35,6 +37,7 @@ own flags before anything is archived.
 """
 
 import argparse
+import fnmatch
 import hashlib
 import json
 import os
@@ -51,7 +54,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 EMU = os.path.dirname(HERE)
 sys.path.insert(0, EMU)
 from launcher import conf, host  # noqa: E402
-from launcher.layout import Layout  # noqa: E402
+from launcher.layout import MODS_REPO, Layout, find_mods  # noqa: E402
 
 PBS_TAG, PYTHON_VERSION = "20260924", "3.12.14"
 PBS_URL = "https://github.com/astral-sh/python-build-standalone/releases/download/%s/%s"
@@ -61,7 +64,7 @@ PY_PACKAGES = ["Pillow", "pyfatfs", "setuptools<81", "mido", "python-rtmidi", "p
 # The parts of emulator/ the program runs. hw/cdj/c6x contributes only the
 # code generator and the headers generated modules include. models/ is the
 # firmware profiles firmware.py reads by name.
-APP_TREES = ["launcher", "app", "midi", "mods", "scripts", "models"]
+APP_TREES = ["launcher", "app", "midi", "scripts", "models"]
 C6X = os.path.join("hw", "cdj", "c6x")
 # c14_jitgen.py's flags, as it passes them to the compiler.
 JIT_FLAGS = ["-O2", "-std=gnu11", "-fPIC", "-fvisibility=hidden", "-ffp-contract=off", "-frounding-math",
@@ -405,10 +408,33 @@ def _source_stamp(lay):
     return subprocess.run([bash, "-c", script], capture_output=True, text=True).stdout.strip() or "unknown"
 
 
-def add_app(app):
+def add_app(app, mods=None):
+    """The program tree. `mods` is a cdj-850-mods checkout (the folder holding
+    mods/), bundled as app/mods; None builds the package without mods."""
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc", "cdj.conf", "logs", ".venv")
     for d in APP_TREES:
         shutil.copytree(os.path.join(EMU, d), os.path.join(app, d), ignore=ignore)
+    if mods:
+        # Not what package.py refuses to ship (FORBIDDEN_NAMES, defined below):
+        # the mods checkout holds a few such files (a RAM-disk .img), which
+        # stay out of the package.
+        skipped = []
+
+        def mods_ignore(src, names):
+            drop = set(ignore(src, names))
+            for n in names:
+                if any(fnmatch.fnmatch(n.lower(), pat) for pat in FORBIDDEN_NAMES):
+                    drop.add(n)
+                    skipped.append(os.path.relpath(os.path.join(src, n), mods))
+            return drop
+
+        shutil.copytree(os.path.join(mods, "mods"), os.path.join(app, "mods"), ignore=mods_ignore)
+        print("mods: bundled from %s" % mods)
+        for f in skipped:
+            print("mods: left out %s (a file this package never ships)" % f)
+    else:
+        print("note: no cdj-850-mods checkout found (--mods PATH, $CDJ_MODS or ../cdj-850-mods), so this "
+              "package has no firmware mods; see %s" % MODS_REPO)
     for f in ("README.md", "requirements.txt"):
         shutil.copy2(os.path.join(EMU, f), app)
     # The README links into docs/; the screenshots stay online.
@@ -516,6 +542,8 @@ def main():
     ap.add_argument("--cache", default=os.path.join(os.path.expanduser("~"), ".cache", "cdj-packaging"))
     ap.add_argument("--cc", choices=("zig", "mingw"))
     ap.add_argument("--keep-folder", action="store_true", help="keep the unpacked folder next to the archive")
+    ap.add_argument("--mods", metavar="PATH",
+                    help="a cdj-850-mods checkout to bundle (default: $CDJ_MODS or ../cdj-850-mods; none: no mods)")
     ap.add_argument("--check", metavar="ARCHIVE", nargs="+", help="only check finished archives, as the build does")
     a = ap.parse_args()
     if a.check:
@@ -539,7 +567,14 @@ def main():
     os.makedirs(a.cache, exist_ok=True)
     runtime, app = os.path.join(folder, "runtime"), os.path.join(folder, "app")
     os.makedirs(runtime)
-    add_app(app)
+    mods = None
+    if a.mods:
+        mods = os.path.abspath(a.mods)
+        if not os.path.isdir(os.path.join(mods, "mods")):
+            sys.exit("--mods %s: no mods/ folder in it" % a.mods)
+    else:
+        mods = find_mods(EMU)
+    add_app(app, mods)
     add_python(runtime, pbs, a.cache)
     stamp = add_qemu(runtime, lay)
     check_display_qemu(runtime)

@@ -79,7 +79,7 @@ for _p in (EMU, os.path.join(EMU, "scripts", "run")):
 
 import snapshot_deck  # noqa: E402
 from launcher import deck, firmware, host, model, sites, snapshot  # noqa: E402
-from launcher.layout import Layout  # noqa: E402
+from launcher.layout import MODS_HINT, Layout  # noqa: E402
 
 FRAMES = 4
 FRAME_GAP_S = 0.5
@@ -548,6 +548,9 @@ def prepare(args):
     if not m.idle_s:
         raise CheckError("models/%s.conf sets no MODEL_IDLE_S, the seconds to its idle screen" % m.id)
     lay = Layout()
+    if lay.mods_dir is None:
+        raise CheckError("no cdj-850-mods checkout found, and the check needs its mods to read the sites of "
+                         "the image under test: %s" % MODS_HINT)
     missing = deck.missing_images(lay, m)
     if missing:
         raise CheckError("missing firmware images: %s -- run ./setup.sh --model %s --firmware <the update file>"

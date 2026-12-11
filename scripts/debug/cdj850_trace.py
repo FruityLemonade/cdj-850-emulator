@@ -3,7 +3,7 @@
 """Drive a live CDJ-850 emulator for firmware tracing: stick, keys, RAM, watchpoints.
 
 Library + small CLI used for the player control-flow trace in
-docs/cdj850-modding.md section 4b. It:
+cdj-850-mods/docs/cdj850-modding.md section 4b. It:
 
   * builds a rekordbox test stick with tools/baken/baken (GRID128 with memory
     cues and hot cues A-C, plus GRID96) through scripts/media/make_test_stick.py
