@@ -66,6 +66,12 @@ jobs:
         shell: ${{ matrix.shell }}
     steps:
       - uses: actions/checkout@v4.2.2
+      - uses: actions/checkout@v4.2.2
+        with:
+          repository: FruityLemonade/cdj-850-mods
+          ref: main
+          path: cdj-850-mods
+          persist-credentials: false
 
       - name: MSYS2 MINGW64 (Windows)
         if: runner.os == 'Windows'
@@ -103,7 +109,7 @@ jobs:
           suffix=""; [ "$RUNNER_OS" = Windows ] && suffix="-mingw"
           export QEMU_BUILD="$root/qemu-build$suffix" QEMU_EB_BUILD="$root/qemu-build$suffix-eb"
           export C66X_JIT_LIBDIR="$root/c6x" JOBS=4
-          bash packaging/release.sh --out dist --cache "$root/downloads"
+          bash packaging/release.sh --out dist --cache "$root/downloads" --mods cdj-850-mods
 
       - name: Check the archives once more
         run: |
