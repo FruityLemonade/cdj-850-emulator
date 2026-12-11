@@ -382,6 +382,14 @@
           "name": "usb_host_handle_interrupt"
         },
         {
+          "address": "0c01d314",
+          "name": "usb_volume_unlink"
+        },
+        {
+          "address": "0c01d376",
+          "name": "usb_drive_close_files"
+        },
+        {
           "address": "0c01ed1a",
           "name": "dbclient_init_request"
         },
@@ -402,8 +410,16 @@
           "name": "browser_append_view_item"
         },
         {
+          "address": "0c02c41c",
+          "name": "browser_open_or_refresh_level"
+        },
+        {
           "address": "0c02c87c",
           "name": "browser_emit_list_reply"
+        },
+        {
+          "address": "0c036070",
+          "name": "browser_send_db_request"
         },
         {
           "address": "0c038642",
@@ -412,6 +428,14 @@
         {
           "address": "0c03876e",
           "name": "db_read_track_info_reply"
+        },
+        {
+          "address": "0c039c4c",
+          "name": "browser_queue_panel_operation"
+        },
+        {
+          "address": "0c03c938",
+          "name": "browser_dispatch_panel_operation"
         },
         {
           "address": "0c040c90",
@@ -822,6 +846,10 @@
           "name": "upd_load_from_cd"
         },
         {
+          "address": "0c099998",
+          "name": "fat_unmount_volume"
+        },
+        {
           "address": "0c0b8d68",
           "name": "version_label_init"
         },
@@ -1012,6 +1040,10 @@
         {
           "address": "0c0d2bc8",
           "name": "memory_cue_add"
+        },
+        {
+          "address": "0c0d301c",
+          "name": "memory_cue_delete"
         },
         {
           "address": "0c0d3b1a",
@@ -1274,8 +1306,16 @@
           "name": "usbi_mode_dispatch_isr"
         },
         {
+          "address": "0c10b2b6",
+          "name": "usb_switch_controller_role"
+        },
+        {
           "address": "0c10b564",
           "name": "usbTask"
+        },
+        {
+          "address": "0c10dba6",
+          "name": "usb_unmount_notify"
         },
         {
           "address": "0c10dcea",
@@ -1642,6 +1682,11 @@
           "text": "Start of the documented USB host control-transfer path. SUREQ starts setup, default control pipe BRDY handles the data packets, and a control read sends its zero-length OUT status through pipe 5."
         },
         {
+          "address": "0c01d028",
+          "type": "PRE",
+          "text": "Stock MSC detach finds the volume by its LUN. USBdjLink detaches its synthetic volume directly: close files, release FAT under its lock, unlink the volume, unregister the drive, and notify playertask."
+        },
+        {
           "address": "0c01ed92",
           "type": "PLATE",
           "text": "Writes the sort argument to request +0x18 for supported DB menu requests, including 0x1004 TRACK."
@@ -1662,9 +1707,19 @@
           "text": "Fetches the item count for a track (local USB 0x2002 request), renders the requested rows and assembles the compact reply. The synthetic stick produced six items with rating disabled and seven with it enabled [static + emu]."
         },
         {
+          "address": "0c02c41c",
+          "type": "PLATE",
+          "text": "Browser list handling for DB request 0x709, group 1, operation 3. A selection at request+0x76 opens the child level. Zero rebuilds the current level using its saved scroll position."
+        },
+        {
           "address": "0c02caf4",
           "type": "PLATE",
           "text": "Browse reply loop over 0x114-byte client cache entries. The entry ID is u32 at +0, the type is u16 at +4, and the UTF-16 title starts at +0x14. The call at 0x0C02CB04 passes the title to the display reply appender. The browse mod replaces only this call’s title pointer."
+        },
+        {
+          "address": "0c036070",
+          "type": "PLATE",
+          "text": "Builds and enqueues the browser DB request. Copies twenty u16 words to the message payload at +0x70."
         },
         {
           "address": "0c038642",
@@ -1680,6 +1735,11 @@
           "address": "0c038924",
           "type": "PLATE",
           "text": "Track INFO type 0x0A: converts up to five words into reply scratch +0x318 using info_decode_panel_text. The normalized DB record holds the resulting rating text at +0x5A8 [static + emu]."
+        },
+        {
+          "address": "0c0396f4",
+          "type": "PRE",
+          "text": "Browser UI task dispatches mailbox event 0x3ED through pool 0x0C039804. The browse mod reserves operation 12 to rebuild an open track list after a sort change."
         },
         {
           "address": "0c040c90",
@@ -1854,12 +1914,22 @@
         {
           "address": "0c064cf2",
           "type": "PRE",
-          "text": "Loads pool 0x0C064DDC and calls panel_tx_saved_cues (0x0C0664A8). On zoomed views (close, mid, medium), the waveform mod clears bytes 2..14 of the new 0x60 packet at 0x0C9D07D0 + 16 * last-frame index and renders only active [loop-in..loop-out] spans, 1-column beat markers from the RAM beat grid at close and mid zoom, and the playhead column (33 for Left 1/3, 50 for Center, 0 for Left); both beat markers and the playhead are dark/inverted inside active loop spans, while outside loops the playhead stays lit. Loop-in and cue points stay on the bottom cue bar (0x0C9D0AEF). In overview mode 0x60 is left untouched. The SCIF1 interrupt adds the checksum later."
+          "text": "Loads pool 0x0C064DDC and calls panel_tx_saved_cues (0x0C0664A8). The service-gated wrapper calls Waveform when present or the stock serializer. On zoomed pages Waveform draws the loop span, grid and playhead in the red strip. On INFO Page 2 USBdjLink then replaces the auxiliary frames and updates the transmit index at 0x0C9D0AC0."
+        },
+        {
+          "address": "0c064cf6",
+          "type": "PRE",
+          "text": "After the waveform and red-strip serializers, loads r0 from the last frame index at 0x0C9D0AC0. The branch delay slot at 0x0C064D04 publishes its low byte at 0x0C9D0ACC. In normal mode the phase meter can set the same index through the serializer at 0x0C064CF2. Stock SCIF1 adds the frame checksums."
         },
         {
           "address": "0c064d10",
           "type": "PLATE",
           "text": "Stages the jog flags into both copies S[1] (TX 0x01 byte 2) and S[0xF] (TX 0x02 byte 2): bits 3 and 4 together = VINYL (jog_mode_vinyl), bit 5 = JOG TOUCH lamp."
+        },
+        {
+          "address": "0c064dbc",
+          "type": "PRE",
+          "text": "Pool word -> display_build_1 (0x0C066046), read only at 0x0C064CBE after the 0x80 header is built and before the text rows are serialized. USBdjLink wraps it to transmit the computer drive list. The generated gate calls stock during service update or while the power-on keys are pending."
         },
         {
           "address": "0c064eb6",
@@ -2342,6 +2412,11 @@
           "text": "memory_cue_add(src, 1): USB branch builds the 0x24 record from the loop/cue records and calls 0x0C0C1442 (rec, 0) to add it to the ANLZ file, then inserts it into the runtime list 0x0CE649D4."
         },
         {
+          "address": "0c0d301c",
+          "type": "PLATE",
+          "text": "DELETE dispatcher for the current memory cue or loop. The rekordbox branch calls the ANLZ remover 0x0C0C1D46 through pool 0x0C0D3394; the legacy branch calls 0x0C0BD260 through pool 0x0C0D33B8. On success it removes the runtime record."
+        },
+        {
           "address": "0c0d3b1a",
           "type": "PLATE",
           "text": "cue_call_prev_next(next): CALL< (0) / CALL> (1). The USB branches call cue_select_from_list through pools 0x0C0D41BC (read at 0x0C0D3F5C) and 0x0C0D3CC8 (read at 0x0C0D3B94), chosen by 0x0CE6D254."
@@ -2360,6 +2435,16 @@
           "address": "0c0d41bc",
           "type": "PRE",
           "text": "Pool word -> cue_select_from_list, read only at 0x0C0D3F5C. Mod hot_cues (hot_cues_select) redirects it."
+        },
+        {
+          "address": "0c0d44ac",
+          "type": "PRE",
+          "text": "Pool word -> memory_cue_add. USBdjLink wraps it to publish the record added to the runtime list."
+        },
+        {
+          "address": "0c0d44c4",
+          "type": "PRE",
+          "text": "Pool word -> memory_cue_delete. USBdjLink wraps it to publish the removed record. On USB, wait until CALL finishes loading the recalled position before DELETE."
         },
         {
           "address": "0c0d5590",
@@ -2472,6 +2557,11 @@
           "text": "Copies the held key words K0..K2 (0x0CE6CA08..) to their _prev copies (0x0CE6CA22..) once per player cycle."
         },
         {
+          "address": "0c0e4af4",
+          "type": "PRE",
+          "text": "Loads pool 0x0C0E4CF4 and calls BPM Lock command 9. Stores its signed pitch result at 0x0CE6C932 before player_compute_dsp_speed_and_hold. USBdjLink redirects this pool to its Tempo Sync pitch provider. The service gate calls stock directly, and the provider delegates to stock when the fader or manual BPM Lock owns pitch."
+        },
+        {
           "address": "0c0e5590",
           "type": "PLATE",
           "text": "beat_loop_out_from_bpm(beats, &bpm, tracklen): bpm = round(base tempo 0x0C9D23EC / 10) (0 -> 130); 0x0CE6CA90 = D1C0 + 36000/bpm (8-beat limit); D1C0 += beats*4500 / (bpm * (D154*15 + 1)), clamped to tracklen-1, so D1C0 (0x0CE6D1C0) becomes the out frame. Returns 1 only when enough audio is buffered past the out point."
@@ -2502,6 +2592,11 @@
           "text": "Pool word -> pcm_next_feed_sector, read only at 0x0C0E5DAA, right after the cmd 6 sends. Mod quant_loops (quant_loops_auto_keep) redirects it."
         },
         {
+          "address": "0c0e775c",
+          "type": "PRE",
+          "text": "Points to the rotary count 0x0CE6CA36. The word at 0x0C0E7760 points to the last count used by the stock rotary handler. The USBdjLink selector consumes a turn by updating that last count."
+        },
+        {
           "address": "0c0e77c4",
           "type": "PRE",
           "text": "Rotary scroll in UTILITY level 2. Pool 0x0C0E797C calls utility_scroll_item with 0=CCW, 1=CW and the detent count. Stock clamps the item at 0..6. waveform and quant_loops redirect it to the shared c850_ui_utility_scroll, which continues the list after VERSION No. with the mod items (WAVE PLAYHEAD, then QUANTIZE DRIFT) as items 7, 8, ..."
@@ -2517,6 +2612,11 @@
           "text": "Encoder press in the main UTILITY list. Pool 0x0C0E7F10 calls utility_set_menu_level(3, item). waveform and quant_loops redirect it to the shared c850_ui_utility_select: a press on a mod item (7, 8, ...) switches its value in place (WAVE PLAYHEAD: Left 1/3/Center/Left, flags 0x0C9DA25E bit 0x04 and 0x0C9DA25D bit 0x01; QUANTIZE DRIFT ON/OFF: 0x0C9DA25D bit 0x02); other items go to stock utility_set_menu_level."
         },
         {
+          "address": "0c0e7ec8",
+          "type": "PRE",
+          "text": "Points to the internal rotary button word at 0x0CE6CA32 (press bit 0x0100). The USBdjLink selector consumes this bit while its drive list is open."
+        },
+        {
           "address": "0c0eae2a",
           "type": "PRE",
           "text": "USB load-completion state selection. The normal path selects playing state 3 and sends audio command (1, 1). The audio task starts streaming after 75 buffered sectors."
@@ -2529,7 +2629,7 @@
         {
           "address": "0c0ec838",
           "type": "PRE",
-          "text": "Pool word -> 0x0C0EB388, read only at 0x0C0EC73E (first call of player_state_tick). Mod hot_cues (hot_cues_tick) redirects it."
+          "text": "Pool word -> 0x0C0EB388, read only at 0x0C0EC73E (first call of player_state_tick). Shared UI mods redirect it to c850_ui_tick. USBdjLink recognizes USB+PC and replays the queued quantized Play edge here before stock key dispatch."
         },
         {
           "address": "0c0eccb4",
@@ -2689,7 +2789,17 @@
         {
           "address": "0c10b20c",
           "type": "PLATE",
-          "text": "USBI vector 140. Dispatches via the USB mode word at 0x0CEE505C. Mode 1 invokes the host path at 0x0C018F44."
+          "text": "USBI vector 140. Dispatches via the USB mode word at 0x0CEE505C. Mode 1 invokes the host path at 0x0C018F44. Modes 2 and 3 share the handler 0x0C10D298 referenced by pool word 0x0C10B3A8. The optional usbb_sector payload redirects that pool word to handle its vendor EP0 request and delegates other interrupts to the stock handler. Other values return without dispatching."
+        },
+        {
+          "address": "0c10b2b6",
+          "type": "PRE",
+          "text": "Shared USB role transition routine. From host it waits for USB-A unmount, then selects the rear port and starts the function stack. From function it waits for disconnect, then selects USB-A and restarts the host stack. USB-task message 29 takes the latter path."
+        },
+        {
+          "address": "0c10b3a8",
+          "type": "PRE",
+          "text": "Pool word -> USB function interrupt handler (0x0C10D298), read at 0x0C10B222 by the mode 2/3 dispatcher. USBdjLink's generated gate picks the stock handler during service update or while the power-on keys are pending."
         },
         {
           "address": "0c10b564",
@@ -2704,7 +2814,7 @@
         {
           "address": "0c10e150",
           "type": "PLATE",
-          "text": "usb_file_open(path16, mode): fopen of the media file system. The drive letter (lower-cased) picks the device entry (table stride 0xC, type 3 = USB, takes the FS semaphore around the call; type 4 = other). Returns a file handle or 0. \"w\"/\"w+\" create or truncate [static + emu]."
+          "text": "usb_file_open(path16, mode): fopen of the media file system. The drive letter (lower-cased) picks the device entry (table stride 0xC). Type 3 (USB) dispatches through pool 0x0C10E304 with the FS semaphore held when enabled. Type 4 dispatches through pool 0x0C10E30C without that wrapper. Returns a file handle or 0. \"w\"/\"w+\" create or truncate [static + emu]."
         },
         {
           "address": "0c10e246",
@@ -2894,7 +3004,7 @@
         {
           "address": "0c014d2e",
           "type": "PRE",
-          "text": "AudioTask: audio state 0x0C7F6627 == 3 (USB play) calls player_tick_usb_play (0x0C0F65F0) through pool 0x0C014E8C; steady play is 0x0C7F6626/0x0C7F6625 = 0/0x11. hot_cues_play_tick (gated) runs the stock tick, then schedules/cancels a background hot-cue pre-cache."
+          "text": "AudioTask: audio state 0x0C7F6627 == 3 (USB play) calls player_tick_usb_play (0x0C0F65F0) through pool 0x0C014E8C; steady play is 0x0C7F6626/0x0C7F6625 = 0/0x11. VINYL pause can leave audio state 3 with player state 5. At the end of the last WAV track the audio state reaches 8 while player state remains 3 and the playhead holds at track length minus one [emu]. hot_cues_play_tick (gated) runs the stock tick, then schedules/cancels a background hot-cue pre-cache."
         },
         {
           "address": "0c014d40",
@@ -3329,6 +3439,10 @@
           "name": "play_frame"
         },
         {
+          "address": "0c7f6484",
+          "name": "loaded_usb_track_number"
+        },
+        {
           "address": "0c7f6498",
           "name": "loop_in_record"
         },
@@ -3391,6 +3505,10 @@
         {
           "address": "0c7f677c",
           "name": "loop_segment_block_source"
+        },
+        {
+          "address": "0c9d07d0",
+          "name": "panel_tx_text_buffer"
         },
         {
           "address": "0c9d0ac0",
@@ -3549,6 +3667,10 @@
           "name": "display_saved_cue_sequence"
         },
         {
+          "address": "0c9d1214",
+          "name": "display_saved_cue_changed"
+        },
+        {
           "address": "0c9d121c",
           "name": "display_saved_cue_bits"
         },
@@ -3657,6 +3779,10 @@
           "name": "memory_cue_count"
         },
         {
+          "address": "0ce6585c",
+          "name": "memory_cue_track"
+        },
+        {
           "address": "0ce65c0c",
           "name": "cue_jump_target"
         },
@@ -3681,6 +3807,14 @@
           "name": "panel_jog_pos"
         },
         {
+          "address": "0ce6c98c",
+          "name": "panel_word0"
+        },
+        {
+          "address": "0ce6c992",
+          "name": "panel_source_buttons"
+        },
+        {
           "address": "0ce6ca08",
           "name": "keys_k0"
         },
@@ -3703,6 +3837,18 @@
         {
           "address": "0ce6ca26",
           "name": "keys_k2_prev"
+        },
+        {
+          "address": "0ce6ca32",
+          "name": "player_encoder_buttons"
+        },
+        {
+          "address": "0ce6ca36",
+          "name": "player_encoder_count"
+        },
+        {
+          "address": "0ce6ca38",
+          "name": "player_encoder_previous_count"
         },
         {
           "address": "0ce6ca48",

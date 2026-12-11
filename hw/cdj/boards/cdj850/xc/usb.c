@@ -68,10 +68,9 @@
  *   xc/intc.c and xc/port.c).
  *
  * Assumed / not modelled:
- * - The USB-A device sees the bus regardless of USB_VBUSON/USB_ABSEL; the
- *   firmware sets both (PBDRL = 0x0C08) before arming BCHGE, so the
- *   attach report of the shared model (BCHG 500 ms after BCHGE is armed)
- *   falls after power-up either way.
+ * - USB-A attach reports follow USB_ABSEL. The device remains plugged in
+ *   while USB-B is selected, and the next host initialization reports a
+ *   fresh attach. USB_VBUSON power timing is not modelled.
  * - DMA: the shared model's own DREQ hook (cdj_dmac_dreq(), SH-4A DMAC)
  *   is a no-op on this board. Instead, after every register write the
  *   DnFIFO request state is offered to the SH7263 DMAC model (xc/dmac.c,
@@ -385,7 +384,12 @@ void cdj850_usb_mux(uint16_t pbdrl)
     Cdj850Usb *s = cdj850_usb;
 
     if (s && s->usbf) {
-        cdj_usbf_set_cable(s->usbf, !(pbdrl & U_PB10_ABSEL));
+        bool rear = !(pbdrl & U_PB10_ABSEL);
+
+        cdj_usbf_set_cable(s->usbf, rear);
+        if (rear) {
+            cdj_usb_forget_attach(s->host_dev);
+        }
     }
 }
 

@@ -21,11 +21,12 @@
  * replay the packets at the deck's own pace however unevenly the emulator ran.
  * Byte 0 = 0 is a line of text about the port itself, without the time:
  *
- *   configured vid=2b73 pid=0005 midi_in=85 midi_out=04 hid_in=83 hid_out=02
+ *   configured vid=2b73 pid=0005 midi_in=85 midi_out=04 hid_in=83 hid_out=02 vendor_in=00 vendor_out=00
  *   detached
  *
  * "configured" is repeated every second, for a program started later. An
- * endpoint the deck does not have reads 00.
+ * endpoint the deck does not have reads 00. vendor_in/vendor_out are the bulk
+ * endpoints of a vendor-class interface (a firmware mod's own link).
  *
  * Once configured, endpoint byte 0x80 runs a control transfer on the deck for
  * the program (scripts/net/usbip_server.py hands the deck to a USB/IP client
@@ -62,7 +63,7 @@ typedef struct {
 
     uint16_t vid, pid;
     uint8_t maxp0, config;
-    uint8_t midi_in, midi_out, hid_in, hid_out, hid_if;
+    uint8_t midi_in, midi_out, hid_in, hid_out, hid_if, vendor_in, vendor_out;
     uint8_t hid_desc[HID_DESC_MAX];
     unsigned hid_desc_len;
 
@@ -134,8 +135,9 @@ static bool cdj_usbf_host_control(CdjUsbfHost *h)
     }
 }
 
-/* The MIDI streaming interface's bulk endpoints and the HID interface's
- * interrupt endpoints, from the configuration descriptor. */
+/* The MIDI streaming interface's bulk endpoints, the HID interface's
+ * interrupt endpoints and a vendor interface's bulk endpoints, from the
+ * configuration descriptor. */
 static void cdj_usbf_host_parse(CdjUsbfHost *h)
 {
     unsigned off, class = 0, subclass = 0, iface = 0;
@@ -156,6 +158,8 @@ static void cdj_usbf_host_parse(CdjUsbfHost *h)
             } else if (class == USB_CLASS_HID) {
                 ep = in ? &h->hid_in : &h->hid_out;
                 h->hid_if = iface;
+            } else if (class == USB_CLASS_VENDOR_SPEC && (d[3] & 3) == 2) {
+                ep = in ? &h->vendor_in : &h->vendor_out;
             }
             if (ep && !*ep) {
                 *ep = d[2];
@@ -166,19 +170,22 @@ static void cdj_usbf_host_parse(CdjUsbfHost *h)
 
 static void cdj_usbf_host_tell(CdjUsbfHost *h)
 {
-    char msg[96];
+    char msg[128];
     int n;
 
     msg[0] = 0;
     if (h->state == HOST_CONFIGURED) {
         n = snprintf(msg + 1, sizeof(msg) - 1, "configured vid=%04x pid=%04x "
-                     "midi_in=%02x midi_out=%02x hid_in=%02x hid_out=%02x",
+                     "midi_in=%02x midi_out=%02x hid_in=%02x hid_out=%02x "
+                     "vendor_in=%02x vendor_out=%02x",
                      h->vid, h->pid, h->midi_in, h->midi_out, h->hid_in,
-                     h->hid_out);
+                     h->hid_out, h->vendor_in, h->vendor_out);
     } else {
         n = snprintf(msg + 1, sizeof(msg) - 1, "detached");
     }
-    (void)send(h->fd, msg, n + 1, 0);
+    if (n >= 0 && (size_t)n < sizeof(msg) - 1) {
+        (void)send(h->fd, msg, n + 1, 0);
+    }
     if (h->state == HOST_CONFIGURED && h->hid_desc_len) {
         /* The descriptor is static: same line every time, so a bridge started
          * later still gets it. */
@@ -272,7 +279,7 @@ static void cdj_usbf_host_relay_control(CdjUsbfHost *h)
  * frame carries at most 19 64-byte bulk packets. */
 static void cdj_usbf_host_relay(CdjUsbfHost *h)
 {
-    const uint8_t in[] = { h->midi_in, h->hid_in };
+    const uint8_t in[] = { h->midi_in, h->hid_in, h->vendor_in };
     uint8_t pkt[1 + 8 + 1024];
     unsigned i, k;
     int n;
@@ -295,21 +302,29 @@ static void cdj_usbf_host_relay(CdjUsbfHost *h)
         cdj_usbf_host_relay_control(h);
         return;
     }
-    if (h->out_len <= 0) {
-        h->out_len = recv(h->fd, h->out, sizeof(h->out), 0);
-    }
-    if (h->out_len >= 9 && h->out[0] == CONTROL_EP) {
-        memcpy(h->setup, h->out + 1, 8);
-        h->stage = XFER_SETUP;
-        h->stalled = false;
-        h->since_ms = qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL);
-        h->relaying = true;
-    } else if (h->out_len > 0) {
-        if (!h->out[0] || (h->out[0] & USB_DIR_IN)
-            || h->ops->out(h->dev, h->out[0] & 0x0f, h->out + 1,
-                           h->out_len - 1) != CDJ_USBF_NAK) {
-            h->out_len = 0;
+    /* OUT packets as a frame carries them, until the deck refuses one (NAK:
+     * it is tried again on the next tick) or a control transfer comes. */
+    for (k = 0; k < 19; k++) {
+        if (h->out_len <= 0) {
+            h->out_len = recv(h->fd, h->out, sizeof(h->out), 0);
         }
+        if (h->out_len >= 9 && h->out[0] == CONTROL_EP) {
+            memcpy(h->setup, h->out + 1, 8);
+            h->stage = XFER_SETUP;
+            h->stalled = false;
+            h->since_ms = qemu_clock_get_ms(QEMU_CLOCK_VIRTUAL);
+            h->relaying = true;
+            return;
+        }
+        if (h->out_len <= 0) {
+            return;
+        }
+        if (h->out[0] && !(h->out[0] & USB_DIR_IN)
+            && h->ops->out(h->dev, h->out[0] & 0x0f, h->out + 1,
+                           h->out_len - 1) == CDJ_USBF_NAK) {
+            return;
+        }
+        h->out_len = 0;
     }
 }
 
@@ -336,6 +351,7 @@ static void cdj_usbf_host_tick(void *opaque)
         if (now - h->since_ms >= 100) {
             h->ops->bus_reset(h->dev);
             h->maxp0 = h->midi_in = h->midi_out = h->hid_in = h->hid_out = 0;
+            h->vendor_in = h->vendor_out = 0;
             h->hid_desc_len = 0;
             h->step = STEP_DEVICE_DESC;
             h->state = HOST_ENUMERATE;

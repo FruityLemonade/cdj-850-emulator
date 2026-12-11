@@ -888,6 +888,19 @@ static void cdj_usb_realize(DeviceState *dev, Error **errp)
                       USB_SPEED_MASK_FULL);
 }
 
+void cdj_usb_forget_attach(void *opaque)
+{
+    CdjUsbState *s = CDJ_USB(opaque);
+
+    if (!s->attached && !timer_pending(s->attach_timer)) {
+        return;
+    }
+    timer_del(s->attach_timer);
+    s->attached = false;
+    s->reg[CDJ_USB_INTSTS1 / 2] &= ~CDJ_USB_BCHG;
+    cdj_usb_update_irq(s);
+}
+
 void cdj_usb_reset_host(void *opaque)
 {
     CdjUsbState *s = CDJ_USB(opaque);
