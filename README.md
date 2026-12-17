@@ -4,14 +4,14 @@
 
 **Original firmware. Emulated hardware.**
 
-Run the Pioneer CDJ-850, CDJ-350 and experimental CDJ-400 with their original firmware.
+Run the Pioneer CDJ-850, CDJ-350 and experimental CDJ-400 on your computer, using their original firmware.
 
 [![License: GPL-2.0-or-later](https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg)](LICENSE)
 [![Platform: Windows | Linux | macOS](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)](#quick-start)
 [![QEMU 11.1](https://img.shields.io/badge/QEMU-11.1-orange.svg)](https://www.qemu.org/)
 [![Firmware not included](https://img.shields.io/badge/firmware-not%20included-red.svg)](#not-included)
 
-[Features](#features) · [Quick start](#quick-start) · [What works](#what-works) · [Modding & testing](#modding--testing) · [Documentation](#documentation)
+[Quick start](#quick-start) · [What works](#what-works) · [Modding & testing](#modding--testing) · [Documentation](#documentation) · [Related projects](#related-projects)
 
 <table>
 <tr>
@@ -30,32 +30,9 @@ Run the Pioneer CDJ-850, CDJ-350 and experimental CDJ-400 with their original fi
 
 </div>
 
-Both the **CDJ-850** and **CDJ-350** share the same MAIN board architecture, so this emulator boots either player's original firmware, mounts a virtual USB stick, and loads and plays tracks from it. Each player's own 24-bit audio DSP program runs on an emulated Freescale DSP56371 and computes the sound you hear, while the display window and virtual deck recreate each model's front panel, display, and illuminated controls.
+This is an emulator that runs the original firmware of the Pioneer CDJ-850, CDJ-350 and (experimentally) CDJ-400 players on a Windows, Linux or macOS computer. It is aimed at people who want to try, develop or test firmware mods without risking a real deck. You supply your own copy of Pioneer's firmware update file; nothing from Pioneer is included.
 
-The **CDJ-400** uses a separate ColdFire machine and supports USB MP3 playback, a live VFD and rear USB-B PC mode. See [CDJ-400 (experimental)](#cdj-400-experimental).
-
-Based on the [Pioneer CDJ & XDJ Emulator](https://github.com/Stijn-Jacobs/cdj-nxs2-qemu) project.
-
-For an easy way to mod your firmware, see the browser firmware patchers and mod repositories:
-- **CDJ-850:** [CDJ-850 Mods](https://github.com/FruityLemonade/cdj-850-mods) · [CDJ-850 Firmware Patcher](https://fruitylemonade.github.io/cdj-850-mods/)
-- **CDJ-350:** [CDJ-350 Mods](https://github.com/FruityLemonade/cdj-350-mods) · [CDJ-350 Firmware Patcher](https://fruitylemonade.github.io/cdj-350-mods/)
-
-The emulator is aimed at people developing and testing firmware mods.
-
-<a id="features"></a>
-
-## Features
-
-These features cover the CDJ-850 and CDJ-350. See [CDJ-400 (experimental)](#cdj-400-experimental) for the ColdFire model.
-
-| | |
-|---|---|
-| 🎛️ **The real firmware** | Both processors run the player's own code: the Renesas SH7263 (SH-2A big-endian) MAIN CPU (`IC103`) and the Freescale DSP56371 24-bit audio DSP (`IC301`) that MAIN boots over SHI. |
-| 🔊 **The DSP's own sound** | The emulated DSP56371 executes the four-stage program MAIN uploads at boot and streams audio through the ESAI transmitter to your host sound card. |
-| 🖥️ **Model-accurate displays** | **CDJ-850:** high-level emulation of Panel CPU `IC1007` over SCIF1 renders the 3-row dot-matrix/character display, track overview waveform, memory cue markers, BPM/tempo readout, and 135° jog display.<br>**CDJ-350:** high-level emulation of Panel CPU `IC501` over SCIF1 renders the 2-line 16-character VFD, segmented track/time/BPM/tempo readouts, 30-segment playing-address bar, and panel indicators. |
-| 🌀 **Play and mix** | Transport, cueing, loops, tempo fader (`±6` / `±10` / `±16` / `WIDE`), `MASTER TEMPO`, and `VINYL` touch/scratch and pitch bend work on both players, alongside each model's own features (memory cues, auto beat loops, and `VINYL SPEED ADJUST` on the CDJ-850; `BPM LOCK` and `LOOP DIVIDE` on the CDJ-350). |
-| 🔌 **USB-B PC mode** | Emulates the R8A66597 USB function controller for PC mode, sending USB-MIDI and USB-HID reports to a host or controller bridge. |
-| 🧪 **Built for modding** | Patch and validate `C850MAIN.UPD` and `C350MAIN.UPD` firmware updates, inject SH-2A code hooks or DSP56371 patches, load up to 1.44 MB of custom code into free SDRAM at boot, and script panel inputs in virtual time. |
+**Not looking for an emulator?** To mod a real deck you do not need this project. Use the browser firmware patchers: [CDJ-850 patcher](https://fruitylemonade.github.io/cdj-850-mods/) or [CDJ-350 patcher](https://fruitylemonade.github.io/cdj-350-mods/). See [Related projects](#related-projects).
 
 <a id="quick-start"></a>
 
@@ -128,6 +105,29 @@ The emulated rear USB-B port also supports MIDI, HID and USB Audio in PC mode.
 CD playback is still in development. See [CDJ-400 bring-up](docs/cdj400.md)
 for test results and current limitations.
 
+## How it works in short
+
+The CDJ-850 and CDJ-350 share the same MAIN board architecture, so the emulator boots either player's original firmware, mounts a virtual USB stick, and loads and plays tracks from it. Each player's own 24-bit audio DSP program runs on an emulated Freescale DSP56371 and computes the sound you hear, while the display window and virtual deck recreate each model's front panel, display, and illuminated controls.
+
+The **CDJ-400** uses a separate ColdFire machine and supports USB MP3 playback, a live VFD and rear USB-B PC mode. See [CDJ-400 (experimental)](#cdj-400-experimental).
+
+Based on the [Pioneer CDJ & XDJ Emulator](https://github.com/Stijn-Jacobs/cdj-nxs2-qemu) project.
+
+<a id="features"></a>
+
+## Features
+
+These features cover the CDJ-850 and CDJ-350. See [CDJ-400 (experimental)](#cdj-400-experimental) for the ColdFire model.
+
+| | |
+|---|---|
+| **The real firmware** | Both processors run the player's own code: the Renesas SH7263 (SH-2A big-endian) MAIN CPU (`IC103`) and the Freescale DSP56371 24-bit audio DSP (`IC301`) that MAIN boots over SHI. |
+| **The DSP's own sound** | The emulated DSP56371 executes the four-stage program MAIN uploads at boot and streams audio through the ESAI transmitter to your host sound card. |
+| **Model-accurate displays** | **CDJ-850:** high-level emulation of Panel CPU `IC1007` over SCIF1 renders the 3-row dot-matrix/character display, track overview waveform, memory cue markers, BPM/tempo readout, and 135° jog display.<br>**CDJ-350:** high-level emulation of Panel CPU `IC501` over SCIF1 renders the 2-line 16-character VFD, segmented track/time/BPM/tempo readouts, 30-segment playing-address bar, and panel indicators. |
+| **Play and mix** | Transport, cueing, loops, tempo fader (`±6` / `±10` / `±16` / `WIDE`), `MASTER TEMPO`, and `VINYL` touch/scratch and pitch bend work on both players, alongside each model's own features (memory cues, auto beat loops, and `VINYL SPEED ADJUST` on the CDJ-850; `BPM LOCK` and `LOOP DIVIDE` on the CDJ-350). |
+| **USB-B PC mode** | Emulates the R8A66597 USB function controller for PC mode, sending USB-MIDI and USB-HID reports to a host or controller bridge. |
+| **Built for modding** | Patch and validate `C850MAIN.UPD` and `C350MAIN.UPD` firmware updates, inject SH-2A code hooks or DSP56371 patches, load up to 1.44 MB of custom code into free SDRAM at boot, and script panel inputs in virtual time. |
+
 <a id="what-works"></a>
 
 ## What works
@@ -141,16 +141,29 @@ The table covers the CDJ-850 and CDJ-350. See [CDJ-400 (experimental)](#cdj-400-
 | **Panel & lamps** | Source, transport, loop, `REV`, `VINYL`, and `MASTER TEMPO` lamps follow the firmware, including flashes. A button press wakes the deck from standby. | Source, transport, loop, `BEAT LOOP`, `VINYL`, and `MASTER TEMPO` lamps follow the firmware, including flashes. |
 | **USB-B PC mode** | Emulated PC mode sends USB-MIDI and USB-HID reports to a host or test client. | Emulated PC mode sends USB-MIDI and USB-HID reports to a host or test client. |
 
+<a id="limits"></a>
+
+## Limits
+
+- **Speed depends on your CPU.** The SH7263 and DSP56371 run together inside `qemu-system-sh4eb`; audio can break up if the host CPU falls behind real time (CDJ-350 USB playback currently runs at roughly 0.35–0.6× real time depending on host load).
+- **MASTER TEMPO** adds pitch-scale synthesis work on the DSP and still needs playback-speed calibration.
+- **Firmware versions.** The CDJ-850 profile and mods target `C850MAIN.UPD` v1.13. The CDJ-350 profile and mods target `C350MAIN.UPD` v1.14.
+- **CD drive playback** (ATAPI / CD-DA) is still under development; USB storage is the primary medium.
+
+## Advanced
+
+The sections below are aimed at mod developers.
+
 <a id="modding--testing"></a>
 
 ## Modding & testing
 
 ### Browser firmware patchers
 
-- **CDJ-850 ([repo](https://github.com/FruityLemonade/cdj-850-mods) · [patcher](https://fruitylemonade.github.io/cdj-850-mods/)):** Builds installable updates from an original `C850MAIN.UPD` (v1.13). Options include **USB WIDE tempo**, **USB FLAC playback** (stereo 16/24-bit at 44.1/48 kHz), **96 and 88.2 kHz WAV/AIFF** (*experimental*, emulator-tested only; filtered down to 44.1 kHz), **Hot cues** (*Experimental build*), **Quantized loops** (block-precise, no drift; QUANTIZE 1, 1/2 or 1/4 beat in UTILITY), **Loop resize**, **Slip mode / Loop roll** (*Experimental build*, loop roll, reverse, VINYL scratch/backspin, and pause; lands on the next quantize point with quantize on), **BPM up to 999**, **BPM decimals**, **BPM lock** (±100%), **Phase meter**, **INFO screen order** (playing BPM, Camelot key, and rekordbox rating), **Browse history & sort**, **Zoomed scrolling waveform** (*Experimental build*), and **Auto standby** (20 to 120 minutes, also on USB with a stick mounted).
+- **CDJ-850 ([repo](https://github.com/FruityLemonade/cdj-850-mods) · [patcher](https://fruitylemonade.github.io/cdj-850-mods/)):** Builds installable updates from an original `C850MAIN.UPD` (v1.13). Options include **USB WIDE tempo**, **USB FLAC playback** (stereo 16/24-bit at 44.1/48 kHz), **96 and 88.2 kHz WAV/AIFF** (*Experimental build*; filtered down to 44.1 kHz), **Hot cues** (*Experimental build*), **Quantized loops** (block-precise, no drift; QUANTIZE 1, 1/2 or 1/4 beat in UTILITY), **Loop resize**, **Slip mode / Loop roll** (*Experimental build*, loop roll, reverse, VINYL scratch/backspin, and pause; lands on the next quantize point with quantize on), **BPM up to 999**, **BPM decimals**, **BPM lock** (±100%), **Phase meter**, **INFO screen order** (playing BPM, Camelot key, and rekordbox rating), **Browse history & sort**, **Zoomed scrolling waveform** (*Experimental build*), and **Auto standby** (20 to 120 minutes, also on USB with a stick mounted).
 - **CDJ-350 ([repo](https://github.com/FruityLemonade/cdj-350-mods) · [patcher](https://fruitylemonade.github.io/cdj-350-mods/)):** Builds installable updates from an original `C350MAIN.UPD` (v1.14). Options include **USB FLAC playback** (stereo 16/24-bit at 44.1/48 kHz; see the [FLAC documentation](https://github.com/FruityLemonade/cdj-850-mods/blob/main/mods/flac/README.md)), **Quantized loops** (block-precise wraps; QUANTIZE and Q SIZE in UTILITY), **INFO track details** (`Title - Artist`, actual BPM with Camelot key, and rekordbox rating), **Played markers and track sort** (BPM or key order in UTILITY > SORT), and **BPM up to 999**. See [CDJ-350 firmware notes](docs/cdj350.md) for each port.
 
-The CDJ-350 mods have been tested on a physical deck. The CDJ-850 patcher offers a hardware-tested Standard build and an Experimental build with Hot cues, the zoomed waveform and Slip mode, which have known issues, plus emulator-tested high-rate WAV/AIFF playback. The emulator repository also has a [CDJ-850 exFAT USB mod](https://github.com/FruityLemonade/cdj-850-mods/blob/main/mods/exfat/README.md) with emulator coverage for browsing, playback and writes. Build it with the CLI or emulator setup.
+The CDJ-350 mods have been tested on a physical deck. Every mod in the CDJ-850 patcher, including the USB link, has been tested on a physical CDJ-850: the Standard build holds the ones with no known issues, and the Experimental build adds Hot cues, the zoomed waveform, Slip mode, high-rate WAV/AIFF playback and Beat Jump, which still have kinks to iron out. The cdj-850-mods repository also has a [CDJ-850 exFAT USB mod](https://github.com/FruityLemonade/cdj-850-mods/blob/main/mods/exfat/README.md) with emulator coverage for browsing, playback and writes. Build it with the CLI or emulator setup.
 
 ### CLI patching, validation & scripting
 
@@ -191,15 +204,6 @@ The mods are not part of this repository. To run them from the emulator (`./setu
   Offline unit tests run without firmware or a QEMU build; live integration tests (`tests/test_cdj850_*.py`, `tests/test_sh2a_smoke.py`) run automatically when `qemu-system-sh4eb` and `extract/cdj850/` are present.
 - **Ghidra annotations:** To import the reverse-engineered function names, globals, and comments into a local Ghidra project for either player, follow the [Ghidra annotation import guide](scripts/ghidra/README.md).
 
-<a id="limits"></a>
-
-## Limits
-
-- **Speed depends on your CPU.** The SH7263 and DSP56371 run together inside `qemu-system-sh4eb`; audio can break up if the host CPU falls behind real time (CDJ-350 USB playback currently runs at roughly 0.35–0.6× real time depending on host load).
-- **MASTER TEMPO** adds pitch-scale synthesis work on the DSP and still needs playback-speed calibration.
-- **Firmware versions.** The CDJ-850 profile and mods target `C850MAIN.UPD` v1.13. The CDJ-350 profile and mods target `C350MAIN.UPD` v1.14.
-- **CD drive playback** (ATAPI / CD-DA) is still under development; USB storage is the primary medium.
-
 <a id="not-included"></a>
 
 ## Nothing from Pioneer DJ is included
@@ -216,6 +220,23 @@ The mods are not part of this repository. To run them from the emulator (`./setu
 > This project is not affiliated with, endorsed by or supported by Pioneer DJ or
 > AlphaTheta. Pioneer DJ, CDJ and rekordbox are trademarks of their
 > respective owners.
+
+<a id="related-projects"></a>
+
+## Related projects
+
+All four live under [github.com/FruityLemonade](https://github.com/FruityLemonade).
+
+| Project | What it is |
+|---|---|
+| [cdj-850-mods](https://github.com/FruityLemonade/cdj-850-mods) | Mod sources for the CDJ-850 and CDJ-350, plus the [CDJ-850 browser patcher](https://fruitylemonade.github.io/cdj-850-mods/). |
+| [cdj-350-mods](https://github.com/FruityLemonade/cdj-350-mods) | The [CDJ-350 browser patcher](https://fruitylemonade.github.io/cdj-350-mods/). The mods themselves are synced from cdj-850-mods. |
+| [cdj-850-emulator](https://github.com/FruityLemonade/cdj-850-emulator) | This project: the QEMU-based emulator. It contains no mods. |
+| [USBdjLink](https://github.com/FruityLemonade/USBdjLink) | A Rust app (`cdj850-bridge`) for macOS, Linux and Windows that serves rekordbox exports to a CDJ-850 over its rear USB-B port. See below. |
+
+**USBdjLink.** With the `usbb_link` firmware mod (included in both CDJ-850 patcher builds), connect the CDJ-850's rear USB-B port to a computer and press USB and PC together. The deck shows a drive selector listing the rekordbox exports the computer serves: image files, export folders, USB sticks plugged into the computer, or media on LAN Pro DJ Link players (with `--lan`). The one you pick mounts as the deck's normal USB source, so the stock browser works. Several CDJ-850s on one bridge share memory cues, Tag List and History, and get a phase meter, Tempo Sync and Beat Sync. Under the hood the deck sends block read requests over vendor bulk endpoints on USB-B, and the bridge answers them from the export. Status: tested on physical CDJ-850s.
+
+You can try USBdjLink against the emulated deck: the emulator's USB-B port can relay to the bridge (`CDJ_USBF_HOST`, and `cdj850-bridge link` on the bridge side). Commands are in [Running USBdjLink against the emulator](https://github.com/FruityLemonade/USBdjLink/blob/main/docs/emulator-and-tests.md).
 
 <a id="documentation"></a>
 
