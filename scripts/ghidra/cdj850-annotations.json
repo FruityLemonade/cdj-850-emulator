@@ -3366,6 +3366,21 @@
           "address": "0c13cbe4",
           "type": "PLATE",
           "text": "MP3 decoder core init: zero-fills 6912, 8192 and 6912 bytes of the on-chip buffers 0xFFF80498/0xFFF82498/0xFFF84498 on every MP3 load (also via 0x0C058E8A -> 0x0C1429A4) [static]."
+        },
+        {
+          "address": "0c0f1e9e",
+          "type": "PRE",
+          "text": "SEARCH release restarts the ring with FUN_0C008C8A(4, .., 300, 0, ..) (returns to 0x0C0F1EA2), then kind-1 reads of 300 and kind-5 reads behind (gdbstub trace, stock 1.13) [emu]."
+        },
+        {
+          "address": "0c0f2884",
+          "type": "PRE",
+          "text": "Track load: FUN_0C008C8A(1, .., 300, 0, ..) (returns to 0x0C0F2888), then kind-1/5/6/10 reads [emu]."
+        },
+        {
+          "address": "0c0f534c",
+          "type": "EOL",
+          "text": "CALL prefill FUN_0C008C8A(4, .., 400, 120, ..) through pool 0x0C0F54D8; in a stock trace only MEMORY CALL sends it. mods: c850_ring_request (hot_cues, fast_prefill: 180) [emu]."
         }
       ],
       "labels": [
