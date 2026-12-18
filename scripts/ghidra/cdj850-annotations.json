@@ -1588,6 +1588,62 @@
         {
           "address": "0c0db2e8",
           "name": "player_loop_exit"
+        },
+        {
+          "address": "0c0c0346",
+          "name": "pcm_slot_label_write"
+        },
+        {
+          "address": "0c0c02d4",
+          "name": "pcm_ring_write_labelled"
+        },
+        {
+          "address": "0c0582a0",
+          "name": "usb_audio_window_fill"
+        },
+        {
+          "address": "0c0d00b2",
+          "name": "pool2_malloc"
+        },
+        {
+          "address": "0c0d0126",
+          "name": "pool2_mfree"
+        },
+        {
+          "address": "0c0d0206",
+          "name": "pool2_alloc"
+        },
+        {
+          "address": "0c0d020e",
+          "name": "pool2_free"
+        },
+        {
+          "address": "0c0d0256",
+          "name": "pool2_allocB"
+        },
+        {
+          "address": "0c0d0268",
+          "name": "pool2_freeB"
+        },
+        {
+          "address": "0c0cf4c4",
+          "name": "rtos_cre_isr"
+        },
+        {
+          "address": "0c0c64e4",
+          "name": "rtos_isr_entry"
+        },
+        {
+          "address": "0c0765cc",
+          "name": "irq7_isr_install"
+        },
+        {
+          "address": "0c0c6b70",
+          "name": "rtos_kernel_init"
+        },
+        {
+          "address": "0c13cbe4",
+          "name": "mp3_core_init"
         }
       ],
       "comments": [
@@ -3255,6 +3311,76 @@
           "address": "0c0d829a",
           "type": "EOL",
           "text": "pool 0x0C0D8320 = player_loop_exit; loop_load_reset redirects it to clear the old loop after the exit"
+        },
+        {
+          "address": "0c0c0346",
+          "type": "PLATE",
+          "text": "Writes the 16-byte slot labels at 0x0C750C3C for the slots the next pcm_ring_write fills (stores at 0x0C0C0622..0x0C0C0634; +0 USB frame, +1 CD BCD track, +8 track id). Called from FUN_0C0C02D4 at 0x0C0C02EC. On USB the only label writer during play, pause, CUE, SEARCH and a track change besides the boot zero-fill at 0x0C0B92BA (gdb watchpoints on slots 150, 151, 1500) [emu]."
+        },
+        {
+          "address": "0c0c02d4",
+          "type": "PLATE",
+          "text": "Labels the ring slots (FUN_0C0C0346) and copies a decoded block into the PCM ring through pool 0x0C0C056C (pcm_ring_write, read at 0x0C0C02F8). Called by usb_decode_fill at 0x0C0BF8D4 and, for the remainder after a ring-request boundary, at 0x0C0BF9AE in the same pass. mods: c850_pcm_write owns the pool word (hot_cues, waveform, pcm_zero_copy)."
+        },
+        {
+          "address": "0c0bf81c",
+          "type": "EOL",
+          "text": "usb_pcm_decode_buf uncached mirror 0x2DFE0000, loaded at 0x0C0BF756 as the decoder output pointer @(8,r15). mods/cached_decode_buf: 0x0DFE0000."
+        },
+        {
+          "address": "0c0bfa48",
+          "type": "EOL",
+          "text": "usb_pcm_decode_buf 0x2DFE0000, loaded at 0x0C0BF88C as the pcm_rate_copy source. mods/cached_decode_buf: 0x0DFE0000."
+        },
+        {
+          "address": "0c0bfa4c",
+          "type": "EOL",
+          "text": "pcm_rate_copy pool, read at 0x0C0BF894; mods: c850_rate_copy (hires, pcm_zero_copy)."
+        },
+        {
+          "address": "0c0582a0",
+          "type": "PLATE",
+          "text": "usb_audio_buffered_read window code. Buffer 0x0C9CAC94..0x0C9CEC94 = 8 KB prefix + 8 KB window; FAT body DMA lands at 0x0C9CD494 (base+0x800). Downstream reads coalesce up to 256 sectors per READ(10); completion waits on wai_flg set by the ISR (set_flg) [static]."
+        },
+        {
+          "address": "0c0d0206",
+          "type": "PLATE",
+          "text": "RTOS pool 2 (on-chip 0xFFF86638..0xFFF8FC7F) allocation: first-fit with free and coalescing (malloc 0x0C0D00B2, free 0x0C0D0126; free-list head 0x0CE4A330). Task stacks, ISR blocks and vector stubs come from here, also at run time (auto-ID creators), so the unused tail from 0xFFF8E7A0 is not reserved [static]."
+        },
+        {
+          "address": "0c0cf4c4",
+          "type": "PLATE",
+          "text": "cre_isr: allocates a 20-byte ISR block {handler, exinf, next} and a 0x2C-byte copy of the stub template 0x0C0C68FC from pool 2 and installs the copy in VBR[vector] [static]."
+        },
+        {
+          "address": "0c0c64e4",
+          "type": "PLATE",
+          "text": "ISR entry: nesting count 0x0CE4A30E; on the first level saves the task SP in the TCB and switches r15 to the interrupt stack top [0x0CE4A324] (stack 0xFFF8FC80..0xFFF8FE7F, no guard) [static]."
+        },
+        {
+          "address": "0c155afc",
+          "type": "PLATE",
+          "text": "IRQ7 handler descriptor {0, 0, 0x47, irq7_dspdreq_isr, priority 7}; the handler word 0x0C155B08 is the only literal of 0x0C076624. Registered by 0x0C0765CC (called from 0x0C005760) through cre_isr [static]."
+        },
+        {
+          "address": "0c13cbe4",
+          "type": "PLATE",
+          "text": "MP3 decoder core init: zero-fills 6912, 8192 and 6912 bytes of the on-chip buffers 0xFFF80498/0xFFF82498/0xFFF84498 on every MP3 load (also via 0x0C058E8A -> 0x0C1429A4) [static]."
+        },
+        {
+          "address": "0c0f1e9e",
+          "type": "PRE",
+          "text": "SEARCH release restarts the ring with FUN_0C008C8A(4, .., 300, 0, ..) (returns to 0x0C0F1EA2), then kind-1 reads of 300 and kind-5 reads behind (gdbstub trace, stock 1.13) [emu]."
+        },
+        {
+          "address": "0c0f2884",
+          "type": "PRE",
+          "text": "Track load: FUN_0C008C8A(1, .., 300, 0, ..) (returns to 0x0C0F2888), then kind-1/5/6/10 reads [emu]."
+        },
+        {
+          "address": "0c0f534c",
+          "type": "EOL",
+          "text": "CALL prefill FUN_0C008C8A(4, .., 400, 120, ..) through pool 0x0C0F54D8; in a stock trace only MEMORY CALL sends it. mods: c850_ring_request (hot_cues, fast_prefill: 180) [emu]."
         }
       ],
       "labels": [
@@ -4249,6 +4375,42 @@
         {
           "address": "0ce6d155",
           "name": "reloop_beats"
+        },
+        {
+          "address": "0c750c3c",
+          "name": "pcm_slot_labels"
+        },
+        {
+          "address": "0ce541bc",
+          "name": "pcm_staging_buf"
+        },
+        {
+          "address": "0c0bf81c",
+          "name": "pool_decode_buf_out"
+        },
+        {
+          "address": "0c0bfa48",
+          "name": "pool_decode_buf_rate_src"
+        },
+        {
+          "address": "0ce5ac6c",
+          "name": "pcm_staging_frames"
+        },
+        {
+          "address": "0ce4a330",
+          "name": "pool2_free_head"
+        },
+        {
+          "address": "0ce4a324",
+          "name": "rtos_isr_stack_top"
+        },
+        {
+          "address": "0ce4a30e",
+          "name": "rtos_isr_nest"
+        },
+        {
+          "address": "0c155afc",
+          "name": "irq7_isr_descriptor"
         }
       ]
     }
