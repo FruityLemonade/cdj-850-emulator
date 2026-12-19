@@ -3526,6 +3526,16 @@
           "address": "0c014fea",
           "type": "PRE",
           "text": "DjControlTask waits on event flag 2 (pattern 0x4F) with timeout audio_task_wait_ticks (0x0C7F6638; 3 or 10 are written at 0x0C006572, 0x0C00667A, 0x0C009B56, 0x0C0129EA, 0x0C012F0A and 0x0C0131EC). On a wake or a timeout it runs FUN_0C014A54 (mode 1) or FUN_0C01550C (mode 2), and both end with a runtime SHI send."
+        },
+        {
+          "address": "0c062ff2",
+          "type": "PRE",
+          "text": "Calls display_pack_saved_cues through pool 0x0C063130 (read only here), the first call after display_stage_navigation_leds staged the BEAT LEDs (S[0x13] bits 0..3, 0x0C9D0AEB) and before panel_tx_build_status_pages copies the staging block: the override point for the beat-loop and RELOOP LEDs. The pool word is in the boot-critical closure; cdj-850-mods jog_fx_leds redirects it as a gated boot pool and rewrites the nibble in FX mode. [emu]"
+        },
+        {
+          "address": "0c063488",
+          "type": "PRE",
+          "text": "BEAT LED nibble: 0xF if beat_fraction_mode 0x0CE6D154 == 0, else 0; then ORs in auto_loop_beats 0x0C1E1088 and sets RELOOP (S[0x12] bit 0) when it is non-zero, and clears all of its bits while the blink is off: with 0x0CE6D156 set, below 125 and from 250 to 375 of the u16 timer 0x0CE6C9A0 (double blink), otherwise below 300 of 0x0CE6C9A4. So faking the two bytes can light all four or none plus blinking bits, never one steady LED. [static]"
         }
       ],
       "labels": [
@@ -4608,6 +4618,18 @@
         {
           "address": "0c7f6638",
           "name": "audio_task_wait_ticks"
+        },
+        {
+          "address": "0ce6d156",
+          "name": "beat_led_double_blink"
+        },
+        {
+          "address": "0ce6c9a0",
+          "name": "beat_led_blink_timer_a"
+        },
+        {
+          "address": "0ce6c9a4",
+          "name": "beat_led_blink_timer_b"
         }
       ]
     }
