@@ -51,7 +51,12 @@ static const Dsp56300BoardOps cdj400_dsp_ops = {
     .voice = "cdj400-dsp-esai0",
     .vmstate_name = "cdj400-dsp56300",
     .default_idle_pc = 0x0c0d,
-    .slot_budget = 384,
+    /* Instructions per ESAI slot (88.2 kHz). A DSP56371 at 180 MHz has about
+     * 2,000. Plain play needs 256-320, but a jog effect (JET, WAH, BUBBLE)
+     * needs 768 or more: below that the program falls behind its input and
+     * the output runs sharp. 1024 leaves margin, as on the CDJ-850.
+     * $CDJ850_DSP_IPS overrides. */
+    .slot_budget = 1024,
     .esai1_rx0_valid = true,
     .set_dspdreq = cdj400_dsp_set_dreq,
     .get_dspdreq = cdj400_dsp_get_dreq,
