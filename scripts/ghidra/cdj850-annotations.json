@@ -1648,6 +1648,11 @@
       ],
       "comments": [
         {
+          "address": "0c000010",
+          "type": "EOL",
+          "text": "Entry literal -> 0x0C0B92AC (start-up clear). The loader mod points it at its stub 0x0C1E2800, which copies the payload blob to 0x0DE00000 (payload from 0x0DE00020), writes the >LDR guard at 0x0DF79DFC (region end 0x0DF79E00, 336 B below cd_sector_ring) and jumps to the clear. The hot_cues cue cache 0x0DE801F0..0x0DF79DF0 sits between the payload and the guard; the loader never writes it."
+        },
+        {
           "address": "0c000cc4",
           "type": "PLATE",
           "text": "Reads the WAV header of a USB audio file (the flac mod redirects pool 0x0C08CBF0)."
@@ -1880,7 +1885,7 @@
         {
           "address": "0c060c4c",
           "type": "PLATE",
-          "text": "CD sector ring set-up: clears the 12-byte header and the flag byte +0xAC9 of 150 slots of 0xAD0 bytes at 0x2DF79F50 (uncached mirror of cd_sector_ring), then programs DMAC ch0 SSIRDR_3 (0xFFFFD80C) -> CD-ROM decoder STRMDIN0 (0xFFFC2200) and ch4 STRMDOUT0 (0xFFFC2204) -> 0x2DF79F50, DMATCR 0x19578 longwords = 150 x 2768 bytes; DMARS0/2 and DMAOR.DME. Leaves DE clear. The CPU only reaches the ring through the uncached mirror, so DMA data is never shadowed by a cache line."
+          "text": "CD sector ring set-up: clears the 12-byte header and the flag byte +0xAC9 of 150 slots of 0xAD0 bytes at 0x2DF79F50 (uncached mirror of cd_sector_ring), then programs DMAC ch0 SSIRDR_3 (0xFFFFD80C) -> CD-ROM decoder STRMDIN0 (0xFFFC2200) and ch4 STRMDOUT0 (0xFFFC2204) -> 0x2DF79F50, DMATCR 0x19578 longwords = 150 x 2768 bytes; DMARS0/2 and DMAOR.DME. Leaves DE clear. The CPU only reaches the ring through the uncached mirror, so DMA data is never shadowed by a cache line. The CDJ-850 mods keep clear of it: the loader region ends at 0x0DF79E00 (high guard >LDR at 0x0DF79DFC, hot_cues cue cache 0x0DE801F0..0x0DF79DF0 under it), 336 bytes below the ring [static; CD DMA is not emulated]."
         },
         {
           "address": "0c061454",
@@ -3075,7 +3080,7 @@
         {
           "address": "0c0c02f8",
           "type": "PRE",
-          "text": "Loads pool 0x0C0C056C and calls pcm_ring_write(src, longwords). hot_cues_pcm_write copies a tagged job's PCM into the hot-cue cache slot (0x0DE6BD70 + slot*0x56B80) and builds its 16-byte sector records instead."
+          "text": "Loads pool 0x0C0C056C and calls pcm_ring_write(src, longwords). hot_cues_pcm_write copies a tagged job's PCM into the hot-cue cache slot (0x0DE801F0 + slot*0x53400, three 144-sector slots ending at 0x0DF79DF0 below the loader guard 0x0DF79DFC) and builds its 16-byte sector records instead."
         },
         {
           "address": "0c0f7312",
@@ -4241,8 +4246,20 @@
           "name": "cue_snapshot_records"
         },
         {
-          "address": "0de6bd70",
+          "address": "0de801f0",
           "name": "hot_cues_cue_cache"
+        },
+        {
+          "address": "0df79df0",
+          "name": "hot_cues_cue_cache_end"
+        },
+        {
+          "address": "0df79dfc",
+          "name": "loader_guard_hi"
+        },
+        {
+          "address": "0df79e00",
+          "name": "loader_region_end"
         },
         {
           "address": "0ce5a9e4",
