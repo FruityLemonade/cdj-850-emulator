@@ -1,0 +1,33 @@
+# DSP56371 bench tools
+
+Tools for studying the CDJ DSP programs outside QEMU. They need your own
+firmware extracts (`scripts/firmware/prepare_firmware.sh`); no firmware is
+stored here.
+
+- `extract_segments.py {cdj850|cdj400} <main_unpacked.bin> <outdir>` writes the
+  four SHI boot segments.
+- `dis563.py <segN.be24> [start] [end]` disassembles DSP56300 code. It reads its
+  opcode patterns from `optable.txt`, generated from the dsp56300 project's
+  `opcodeinfo.h` (not stored here):
+
+  ```bash
+  git clone --depth 1 https://github.com/dsp56300/dsp56300.git /tmp/dsp56300
+  grep -o -E 'OpcodeInfo\([A-Za-z0-9_]+,\s*"[^"]+",\s*"[^"]+"' /tmp/dsp56300/source/dsp56kEmu/opcodeinfo.h \
+    | sed -E 's/OpcodeInfo\(([A-Za-z0-9_]+),\s*"([^"]+)",\s*"([^"]+)"/\1|\2|\3/' > scripts/dsp/optable.txt
+  ```
+
+  Operand decoding covers the common forms; unusual ones print their raw fields.
+- `build_fx.sh <builddir>` builds `fx`, the emulator's DSP core
+  (`hw/cdj/common/dsp56300.c`) run standalone:
+
+  ```
+  fx seg1 seg2 seg3 seg4 <word0 low16 hex> <word0 top8 hex> <seconds> <out.raw> [850]
+  ```
+
+  It boots the four `.frame` files over SHI, sends the 6-byte runtime command
+  (word 1 = `0x080000`, 1x) every 512 slots and writes the ESAI output as raw
+  44.1 kHz stereo s16le. With `850` it feeds input the way CDJ-850 MAIN does
+  (one 90-word block per DSPDREQ edge: `0,0,0,0xCE5C/0xCA5A,84 samples,0,0`);
+  otherwise like the CDJ-400 FPGA. The source is a 1 kHz sine, or a beat with
+  `FX_SRC=1`; `FX_RAMP=1` sweeps the depth byte 0 → 0xFF → 0 after 1 s. Set
+  `CDJ850_DSP_IPS=1024` or more: effects starve the DSP at 384.

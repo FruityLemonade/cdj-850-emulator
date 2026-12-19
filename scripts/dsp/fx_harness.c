@@ -1,0 +1,137 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* Standalone run of a CDJ DSP56371 program in the emulator's DSP core.
+ * usage: fx <seg1> <seg2> <seg3> <seg4> <word0_lo16_hex> <top8_hex> <secs> <out.raw> [850]
+ * Segments are raw SHI boot frames (BE header + BE words).
+ * Input: 1 kHz sine (or FX_SRC=1 beat), fed like the CDJ-400 FPGA or, with 850,
+ * like CDJ-850 MAIN. See README.md. */
+#include "dsp56300.c"   /* hw/cdj/common, via -I */
+#include <math.h>
+static int src_beat; static unsigned long src_n;
+static int16_t src_next(double *ph)
+{
+    if (!src_beat) { int16_t v = (int16_t)(16384 * sin(*ph)); *ph += 2 * M_PI * 1000.0 / 44100.0; return v; }
+    double t = src_n / 44100.0, b = fmod(t, 0.5), e = fmod(t, 0.25);
+    double kick = sin(2 * M_PI * (50 + 120 * exp(-b * 30)) * b) * exp(-b * 8);
+    unsigned r = (unsigned)(src_n * 1103515245u + 12345u);
+    double hat = ((r >> 9) & 0xffff) / 32768.0 - 1.0; hat *= (e > 0.125 ? exp(-(e - 0.125) * 60) : 0) * 0.25;
+    double saw = 0; double f[3] = { 220, 277.18, 329.63 };
+    for (int k = 0; k < 3; k++) saw += 2 * fmod(t * f[k], 1.0) - 1;
+    src_n++;
+    double v = 0.45 * kick + hat + 0.12 * saw;
+    return (int16_t)(v * 26000);
+}
+
+static FILE *out;
+static unsigned long nout;
+static void cdj_host_audio_put(CdjHostAudio *a, int16_t l, int16_t r)
+{
+    int16_t s[2] = { l, r };
+    fwrite(s, 2, 2, out);
+    nout++;
+}
+
+static bool dreq, play = true;
+static int dreq_falls; static void set_dreq(void *o, bool l) { if (dreq && !l) dreq_falls++; dreq = l; }
+static bool get_dreq(void *o) { return dreq; }
+static bool play_held(void *o) { return play; }
+
+static Dsp56300BoardOps ops = {
+    .label = "fx", .voice = "fx", .vmstate_name = "fx",
+    .default_idle_pc = 0, .slot_budget = 384, .esai1_rx0_valid = true,
+    .set_dspdreq = set_dreq, .get_dspdreq = get_dreq, .is_play_held = play_held,
+};
+
+static void run(unsigned slots)
+{
+    for (unsigned i = 0; i < slots; i++) dsp_run_slot(dsp);
+}
+
+static void send_seg(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    uint8_t buf[16384];
+    size_t n = fread(buf, 1, sizeof buf, f);
+    fclose(f);
+    dsp56300_shi_cs(true);
+    for (size_t i = 0; i < n; i++) {
+        dsp56300_shi_tx(buf[i]);
+        if ((i & 63) == 63) run(1);
+    }
+    dsp56300_shi_cs(false);
+    run(4000);
+}
+
+static uint32_t cmd_rx[2];
+static void send_cmd(uint32_t w0, uint32_t w1)
+{
+    uint8_t b[6] = { w0 >> 16, w0 >> 8, w0, w1 >> 16, w1 >> 8, w1 };
+    uint8_t r[6];
+    dsp56300_shi_cs(true);
+    for (int i = 0; i < 6; i++) { r[i] = dsp56300_shi_rx(); dsp56300_shi_tx(b[i]); }
+    dsp56300_shi_cs(false);
+    cmd_rx[0] = r[0] << 16 | r[1] << 8 | r[2];
+    cmd_rx[1] = r[3] << 16 | r[4] << 8 | r[5];
+}
+
+int main(int argc, char **argv)
+{
+    uint32_t lo = strtoul(argv[5], 0, 16), top = strtoul(argv[6], 0, 16);
+    double secs = atof(argv[7]);
+    out = fopen(argv[8], "wb");
+    src_beat = getenv("FX_SRC") != NULL;
+    int m850 = argc > 9 && !strcmp(argv[9], "850");
+    if (m850) { ops.esai1_rx0_valid = false; ops.slot_budget = 1024; }
+    dsp56300_init_ops(&ops);
+
+    for (int s = 1; s <= 4; s++) send_seg(argv[s]);
+    fprintf(stderr, "booted: pc=%06x boot_state=%d halted=%d\n", dsp->pc, dsp->boot_state, dsp->halted);
+    nout = 0;
+    double ph = 0;
+    unsigned long total = (unsigned long)(secs * 44100 * 2);   /* slots: 2 per frame */
+    unsigned long fed = 0;
+    for (unsigned long slot = 0; slot < total; slot++) {
+        if ((slot % 512) == 0) {
+            uint32_t l2 = lo;
+            if (getenv("FX_RAMP")) {   /* depth 0 -> ff -> 0, effect on after 1 s */
+                double t = slot / 88200.0, T = secs - 1.0;
+                if (t < 1.0) l2 = 0; else { double u = (t - 1.0) / T; unsigned dep = (unsigned)(255 * (u < 0.5 ? 2 * u : 2 - 2 * u)); l2 = (lo & 0xff00) | dep; }
+            }
+            uint32_t w0 = (top << 16) | (l2 & 0xdfff);
+            send_cmd(w0, 0x080000);
+        }
+        if (m850) {
+            /* MAIN: one 45-long block per channel per DSPDREQ falling edge, sent
+             * as 90 16-bit serial words (low half first): 0,0,0,HDR,84 samples,0,0 */
+            static bool prev = true; static int pos = -1; static int16_t blk[84];
+            if (pos < 0 && dreq_falls) { dreq_falls = 0;
+                for (int k = 0; k < 84; k++) { blk[k] = src_next(&ph); }
+                fed += 84; pos = 0;
+            }
+            prev = dreq;
+            if (pos >= 0) {
+                uint32_t r, l;
+                if (pos < 3) { r = l = 0; }
+                else if (pos == 3) { r = 0xCE5C; l = 0xCA5A; }
+                else if (pos < 88) { r = l = (uint16_t)blk[pos - 4]; }
+                else { r = l = 0; }
+                dsp56300_esai_rx_push_pair(true, r << 8, true, l << 8);
+                if (++pos == 90) pos = -1;
+            }
+        } else
+        /* FPGA: feed while DSPDREQ is low, keep RX below 96, ahead of output */
+        if (!dreq && dsp56300_esai_rx_count(0) < 96 && fed < nout + 4096) {
+            uint32_t w[4];
+            for (int k = 0; k < 2; k++) {
+                int16_t v = src_next(&ph);
+                w[2 * k] = ((uint32_t)(uint16_t)v) << 8;
+                w[2 * k + 1] = ((uint32_t)(uint16_t)v) << 8;
+                fed++;
+            }
+            dsp56300_esai_rx_push_quad(0x0f, w[0], w[1], w[2], w[3]);
+        }
+        dsp_run_slot(dsp);
+    }
+    fprintf(stderr, "out frames=%lu fed=%lu last reply=%06x %06x pc=%06x\n", nout, fed, cmd_rx[0], cmd_rx[1], dsp->pc);
+    fclose(out);
+    return 0;
+}
