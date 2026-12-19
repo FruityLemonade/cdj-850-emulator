@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Small DSP56300 disassembler. Pattern table (optable.txt) taken as data from
 # SPDX-License-Identifier: GPL-2.0-or-later
+"""Small DSP56300 disassembler. Pattern table (optable.txt) taken as data from
 dsp56300/opcodeinfo.h; operand decoding written here.
 usage: dis563.py <be24 payload> [start_pc] [end_pc]"""
 import sys, os
