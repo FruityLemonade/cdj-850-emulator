@@ -94,13 +94,15 @@ schematic symbol. Cross-checked against `xc/port.c`, `xc/intc.c`,
 | 102 | VBUS | VBUS | in | USB-B host present (PC mode) |
 | 100/101 | DM/DP | USB D-/D+ | io | USB full speed, through IC107 |
 | 72 | PE11/IRQ7 | DSPDREQ | in | Audio DSP request (waveform 5: ~40 µs low pulse) |
-| 158 | (PF group) | DSPRST | out | Audio DSP reset (§5.1) |
+| 158 | PF9 | DSPRST | out | Audio DSP reset (§5.1) |
 | 169/167/166/165 | PF0/SSCK0, PF1/SSI0, PF2/SSO0, PF3/SCS0 | AUDIO_SCK, AUDIO_SI, AUDIO_SO, DSPCS | | SSU0 = DSP56371 SHI (SPI) link (`xc/dsp_shi.c`) |
 | 148 | PF16 | PLAY | out | To DSP PF10 (`dsp56300.c`) |
-| 161 | — | DACCS | out | PCM1742 control chip select |
+| 161 | PF7/SCS1 | DACCS | out | PCM1742 control chip select |
 | 185 | PB4/IRQ4 | ZERO | in | DAC zero-detect (`xc/intc.c`) |
-| 160 | — | MUTE | out | Audio mute |
-| 149/150 | — | CONT1/CONT2 | in | CONTROL mini-jack (fader start), via Q101/Q102 |
+| 160 | PF8 | MUTE | out | Audio mute |
+| 151 | PF13 | CONTO | out | CONTROL mini-jack TX (Relay Play): active-H drives Q102 (LTC124EUB) + R601 (56 Ω) to pull CONT1 (Tip) LOW |
+| 149 | PF15 | CONTI1 | in | CONTROL mini-jack Tip RX (CONT1, active-L): via Q101 (HN1C01FU) emitter follower; R148 (220 kΩ) pull-up from V+5R6/D101 + CMPX R2058 (470 Ω), C2074/C2077 (0.01/0.1 µF, τ_rise ≈ 24.2 ms) → JA2002 pin 2/3 |
+| 150 | PF14 | CONTI2 | in | CONTROL mini-jack Sleeve RX (CONT2, active-L, NOT GNDD): via Q101 emitter follower; R147 (10 kΩ) pull-up + CMPX R2065 (270 Ω), C2078–C2080 (0.12 µF) → JA2002 (VKB1243-A) pin 1; shared ground via RCA AUDIO OUT |
 | 135 | PF25 | LPS1 | in | Loader switch 1 (L = switch ON) |
 | 134 | PF26 | LPS2 | in | Loader switch 2 |
 | 136 | — | INSIDE (INSW) | in | Pickup at innermost track = L |

@@ -1644,6 +1644,10 @@
         {
           "address": "0c13cbe4",
           "name": "mp3_core_init"
+        },
+        {
+          "address": "0c0d6844",
+          "name": "player_tick_1ms"
         }
       ],
       "comments": [
@@ -3386,6 +3390,26 @@
           "address": "0c0f534c",
           "type": "EOL",
           "text": "CALL prefill FUN_0C008C8A(4, .., 400, 120, ..) through pool 0x0C0F54D8; in a stock trace only MEMORY CALL sends it. mods: c850_ring_request (hot_cues, fast_prefill: 180) [emu]."
+        },
+        {
+          "address": "0c0b9300",
+          "type": "PRE",
+          "text": "Pool word -> player_tick_1ms (0x0C0D6844), loaded at 0x0C0B92DA. Outside boot-critical closure [static]."
+        },
+        {
+          "address": "0c0d6844",
+          "type": "PLATE",
+          "text": "player_tick_1ms (0x0C0D6844..0x0C0D738E, 2892 B): shared 1 ms player/UI timer tick called from tick_1ms via pool 0x0C0B9300. Updates ~30 software timers (including 30 ms callback 0x0C0D7744); only 0x0C0D69AA..0x0C0D6AB3 handles the CONTROL jack (PF15 CONTI1, PF14 CONTI2, PF13 CONTO) [static]."
+        },
+        {
+          "address": "0c0d69aa",
+          "type": "PRE",
+          "text": "CONTROL jack RX poll (PFPRL 0xFFFE3A9E -> shadow 0x0CEE34BA): skips PF15/PF14 when PFPRL bit 13 (PF13 CONTO) is high (echo blanking). Active-LOW 3 ms debounce on PF15 (0x0C1E1084/0x0CE6D0F8 -> 0x0CE6D122 PLAY when CUED) and PF14 (0x0C1E1085/0x0CE6D0F9 -> 0x0CE6D123 BACK-CUE when PLAYING/LOOPING and 0x0CE6D0EC == 1), then set_flg(6, 2) at 0x0C0D6A72 [static]."
+        },
+        {
+          "address": "0c0d6a82",
+          "type": "PRE",
+          "text": "CONTROL jack Relay Play TX countdown (u8 0x0CE6C9D0, loaded with 0x64 = 100 ms at 0x0C0E9490, 0x0C0EA7AA, 0x0C0EE120): drives PF13 (0x2000) high in PFDRL shadow 0x0CEE34B6 and PFDRL 0xFFFE3A82 while counting down, clearing PF13 on zero [static]."
         }
       ],
       "labels": [
@@ -4428,6 +4452,42 @@
         {
           "address": "0c155afc",
           "name": "irq7_isr_descriptor"
+        },
+        {
+          "address": "0c1e1084",
+          "name": "cont1_debounce_cnt"
+        },
+        {
+          "address": "0c1e1085",
+          "name": "cont2_debounce_cnt"
+        },
+        {
+          "address": "0ce6c9d0",
+          "name": "relay_play_tx_ms"
+        },
+        {
+          "address": "0ce6d0f8",
+          "name": "cont1_debounce_armed"
+        },
+        {
+          "address": "0ce6d0f9",
+          "name": "cont2_debounce_armed"
+        },
+        {
+          "address": "0ce6d122",
+          "name": "cont1_play_req"
+        },
+        {
+          "address": "0ce6d123",
+          "name": "cont2_cue_req"
+        },
+        {
+          "address": "0cee34b6",
+          "name": "pfdrl_shadow"
+        },
+        {
+          "address": "0cee34ba",
+          "name": "pfprl_shadow"
         }
       ]
     }

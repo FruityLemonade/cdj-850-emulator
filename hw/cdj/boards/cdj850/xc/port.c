@@ -87,7 +87,12 @@
 #define CDJ850_PFDRH_OFF    0x280
 #define CDJ850_PFDRL_OFF    0x282
 #define CDJ850_PFIORH_OFF   0x284
+#define CDJ850_PFIORL_OFF   0x286
 #define CDJ850_PFPRH_OFF    0x29C
+#define CDJ850_PFPRL_OFF    0x29E
+#define CDJ850_PF_CONTO     (1u << 13)  /* PF13 pin 151: TX (active-H pulls CONT1 LOW) */
+#define CDJ850_PF_CONTI2    (1u << 14)  /* PF14 pin 150: CONT2 Sleeve RX (active-L, pulled up) */
+#define CDJ850_PF_CONTI1    (1u << 15)  /* PF15 pin 149: CONT1 Tip RX (active-L, pulled up) */
 #define CDJ850_PBDRL_OFF    0x82
 #define CDJ850_PBPRL_OFF    0x9E
 #define CDJ850_PEPRL_OFF    0x21E
@@ -108,6 +113,10 @@ typedef struct {
     MemoryRegion iomem;
     SuperHCPU *cpu;
     uint8_t reg[CDJ850_PORT_SIZE];
+    /* Transient CONTROL-jack echo / RC recovery state (not in vmstate). */
+    uint64_t cont1_release_ms;
+    bool cont1_last_tx;
+    bool cont1_rc_active;
 } Cdj850Port;
 
 static Cdj850Port *cdj850_port;
@@ -162,6 +171,43 @@ static uint16_t cdj850_port_pb_pins(void)
 static uint16_t cdj850_port_pf_hi_pins(void)
 {
     return cdj850_loader_pf_hi_pins();
+}
+
+/*
+ * CONTROL mini-jack (JA2002, VKB1243-A; service manual MAIN 1/4 & CMPX 2/2):
+ *   PF13 (CONTO, out): active-H drives Q102 + R601 (56 ohm) to pull CONT1 LOW.
+ *   PF15 (CONTI1, in): CONT1 Tip via Q101 emitter follower (R148 = 220k pull-up,
+ *     C492+C2074+C2077 = 0.1101 uF, tau_rise = 24.2 ms; default idle HIGH).
+ *   PF14 (CONTI2, in): CONT2 Sleeve via Q101 emitter follower (R147 = 10k
+ *     pull-up; NOT GNDD, default idle HIGH).
+ * CDJ850_CONTROL_RC_MS=<N> optionally holds PF15 LOW for N ms after PF13 drops.
+ */
+static uint16_t cdj850_port_pf_lo_pins(Cdj850Port *s)
+{
+    static int rc_ms = -1;
+    uint16_t pfdrl = (s->reg[CDJ850_PFDRL_OFF] << 8) |
+                     s->reg[CDJ850_PFDRL_OFF + 1];
+    uint16_t pfiorl = (s->reg[CDJ850_PFIORL_OFF] << 8) |
+                      s->reg[CDJ850_PFIORL_OFF + 1];
+    uint16_t pins = CDJ850_PF_CONTI1 | CDJ850_PF_CONTI2;
+
+    if (rc_ms < 0) {
+        const char *e = getenv("CDJ850_CONTROL_RC_MS");
+        rc_ms = e ? atoi(e) : 0;
+        if (rc_ms < 0) {
+            rc_ms = 0;
+        }
+    }
+    if (pfdrl & pfiorl & CDJ850_PF_CONTO) {
+        pins &= ~CDJ850_PF_CONTI1;
+    } else if (s->cont1_rc_active) {
+        if (rc_ms > 0 && cdj850_vms() - s->cont1_release_ms < (uint64_t)rc_ms) {
+            pins &= ~CDJ850_PF_CONTI1;
+        } else {
+            s->cont1_rc_active = false;
+        }
+    }
+    return pins;
 }
 
 static uint16_t cdj850_port_pe_pins(void)
@@ -270,6 +316,14 @@ static uint64_t cdj850_port_read(void *opaque, hwaddr off, unsigned size)
             pins = (pfdrh & pfiorh) | (cdj850_port_pf_hi_pins() & ~pfiorh);
             mask = pfiorh | 0x0700;
             base = a & ~1;
+        } else if ((a & ~1) == CDJ850_PFPRL_OFF) {
+            uint16_t pfdrl = (s->reg[CDJ850_PFDRL_OFF] << 8) |
+                             s->reg[CDJ850_PFDRL_OFF + 1];
+            uint16_t pfiorl = (s->reg[CDJ850_PFIORL_OFF] << 8) |
+                              s->reg[CDJ850_PFIORL_OFF + 1];
+            pins = (pfdrl & pfiorl) | (cdj850_port_pf_lo_pins(s) & ~pfiorl);
+            mask = pfiorl | CDJ850_PF_CONTI1 | CDJ850_PF_CONTI2;
+            base = a & ~1;
         } else {
             continue;
         }
@@ -310,6 +364,21 @@ static void cdj850_port_write(void *opaque, hwaddr off, uint64_t val,
     }
     /* Snoop for the DSP bootstrap tracker + upload record. */
     cdj850_dsp_snoop_write(off, val, size, s->cpu->env.pc, cdj850_vms());
+    if (off <= CDJ850_PFIORL_OFF + 1 && off + size > CDJ850_PFDRL_OFF) {
+        uint16_t pfdrl = (s->reg[CDJ850_PFDRL_OFF] << 8) |
+                         s->reg[CDJ850_PFDRL_OFF + 1];
+        uint16_t pfiorl = (s->reg[CDJ850_PFIORL_OFF] << 8) |
+                          s->reg[CDJ850_PFIORL_OFF + 1];
+        bool tx = (pfdrl & pfiorl & CDJ850_PF_CONTO) != 0;
+
+        if (s->cont1_last_tx && !tx) {
+            s->cont1_release_ms = cdj850_vms();
+            s->cont1_rc_active = true;
+        } else if (tx) {
+            s->cont1_rc_active = false;
+        }
+        s->cont1_last_tx = tx;
+    }
     if (off <= CDJ850_PFDRL_OFF + 1 && off + size > CDJ850_PFDRH_OFF) {
         dsp56300_set_pf(cdj850_port_pfdrh(), cdj850_port_pfdrl());
     }
@@ -349,6 +418,9 @@ static void cdj850_port_reset(void *opaque)
 
     /* MAIN_XBUSY stays low until the firmware sets up the panel link. */
     memset(s->reg, 0, sizeof(s->reg));
+    s->cont1_release_ms = 0;
+    s->cont1_last_tx = false;
+    s->cont1_rc_active = false;
     cdj850_usb_mux(0);
 }
 
