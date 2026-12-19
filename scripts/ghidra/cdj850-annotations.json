@@ -2603,6 +2603,11 @@
           "text": "Compute the DSP target speed from the fader, range, jog bend and VINYL ramp state. Updates 0x0CE6C940 and the HOLD flag at 0x0CE6C938."
         },
         {
+          "address": "0c0d59ea",
+          "type": "PRE",
+          "text": "The only read of dsp_shi_word0_flags (0x0CE6C938) in this function: r1 keeps the value, and the up to ten stores through r12 on its branches (0x0C0D59F4, 0x0C0D59FC, 0x0C0D5AB2, 0x0C0D5B0C, 0x0C0D5B48, 0x0C0D5B56, 0x0C0D5D3A, 0x0C0D5D5C, 0x0C0D5DBC, 0x0C0D5E96) only OR or AND 0x8000 (HOLD) and 0x0400 (reverse) into it [static]. So stock never sets or clears the jog-effect bits, but a write by another task between this read and a store (cdj-850-mods jog_fx's TRANS gate from DjControlTask) is written back stale until jog_fx's next write; jog_fx sets the gate again right before each runtime SHI send, so the DSP never gets the stale value. A gdbstub write watchpoint (cdj850_trace.Gdb) over a jog_fx session saw only this function (and the boot zero-fill at 0x0C0B92BA) besides jog_fx, changing bit 15 only [emu]."
+        },
+        {
           "address": "0c0d60bc",
           "type": "PLATE",
           "text": "Panel frame unpack, called only through pool 0x0C0ED24C (read at 0x0C0ED1D6, playertask loop). Unless a test flag is set (0x0C102B22) it copies RX1 bytes 1..14 and RX2 bytes 1..12 of the raw frame 0x0CE6C960 to 0x0CE6C980.. and runs the jog readers (0x0C0D64E4, 0x0C0D6726) on the copy. It reads the raw frame only at 0x0C0D610E, through pool 0x0C0D62EC, and checks no checksum [static]. mods/jog_fx wraps it: the jog sets the effect depth."
