@@ -206,6 +206,11 @@
           "text": "Poll HCSR.HRNE and read a 24-bit SHI word from HRX. Word 0 has bit 23 set and is staged in X:$25. Word 1 has bit 23 clear and supplies speed. Word 0 bit 15 is HOLD and bit 10 is reverse."
         },
         {
+          "address": "P:000146",
+          "type": "PRE",
+          "text": "Jog-effect fields of SHI word 0, parsed by the same code as CDJ-400 seg 4 (P:$12B there): bits 9:8 select the effect (1 JET, 2 WAH, 3 ROLL), bit 11 with effect 1 gives BUBBLE, bit 12 is the sign and bits 7:0 the depth. The new fields are compared with Y:$22 and stored there. CDJ-850 MAIN has no known writer of these bits. [emu: DSP core run standalone; with these bits set, JET, WAH and BUBBLE output matches the CDJ-400 program sample for sample]"
+        },
+        {
           "address": "P:000197",
           "type": "PRE",
           "text": "X:$1E holds target speed and X:$1F holds active speed. HOLD permits an immediate update at P:$1E2. The audio renderer normally ramps active speed toward the target."
@@ -1142,6 +1147,14 @@
           "name": "panel_keys_to_internal_words"
         },
         {
+          "address": "0c0ed0b4",
+          "name": "jog_touch_on_update"
+        },
+        {
+          "address": "0c0ed10c",
+          "name": "jog_touch_off_update"
+        },
+        {
           "address": "0c0ed178",
           "name": "playertask"
         },
@@ -1706,6 +1719,11 @@
           "address": "0c005d54",
           "type": "PLATE",
           "text": "Pack the runtime SHI command as two big-endian 24-bit words. Word 0 has bit 23 set, bit 15 HOLD and bit 10 reverse. Word 1 holds the speed (0x080000 = 1x), with bit 22 selecting Master Tempo."
+        },
+        {
+          "address": "0c005eee",
+          "type": "PRE",
+          "text": "Word 0 bits 15:0 come from dsp_shi_word0_flags (0x0CE6C938) with bit 13 cleared. The DSP jog-effect fields (bits 12:8 and 7:0, laid out as in the CDJ-400's 0x311188B0) therefore pass through unchanged. Only bit 15 (HOLD) and bit 10 (reverse) have known writers (player_compute_dsp_speed_and_hold)."
         },
         {
           "address": "0c00851e",
@@ -2698,6 +2716,11 @@
           "text": "Builds the held key words K0/K1/K2 (0x0CE6CA08..) from the accepted panel keys. Called only by the bsr at 0x0C0ED1FA in the playertask loop when the new-keys flag 0x0CE6D132 is set. Calls the key filter through pool 0x0C0ED038 (read at 0x0C0ECEFC) right after K0..K2 are built."
         },
         {
+          "address": "0c0eccc0",
+          "type": "PRE",
+          "text": "Jog touch: tests bit 5 of 0x0CE6C98C (RX1 btn_word0 0x2000, JOG_TOUCH) in the RX copy, before any jog-mode check. Set: bsr jog_touch_on_update (0x0C0ED0B4); clear: bsr jog_touch_off_update (0x0C0ED10C). Skipped while 0x0CE6D151 is nonzero."
+        },
+        {
           "address": "0c0ecf12",
           "type": "PRE",
           "text": "Copy the received SCIF1 0x01 fader position and center reference (wire bytes 5..8, big-endian) into 0x0CE6CA48 and 0x0CE6CA4A."
@@ -2706,6 +2729,16 @@
           "address": "0c0ed038",
           "type": "PRE",
           "text": "Pool word -> 0x0C0DD492, the key filter point, read only at 0x0C0ECEFC after K0..K2 are built. Mods hot_cues and quant_loops redirect it to the payload's c850_ui_keys chain."
+        },
+        {
+          "address": "0c0ed0b4",
+          "type": "PLATE",
+          "text": "Touch held. Returns if speed_substate (0x0CE6CA9D) is 0x43. If jog_mode_vinyl (0x0CE6D0DE) != 1 it stores jog_touched (0x0CE6D0F3) = 0 and returns (0x0C0ED104), so stock MAIN ignores touch in CDJ mode. In VINYL mode, after the state checks (0x0CE6D25D table, 0x0CE6D0EF, 0x0CE6D26A != 0x30), it sets jog_touched = 1 and vinyl_brake_flag (0x0CE6D0F2) = 1. [static] Whether the panel CPU sends the raw bit in CDJ mode is not known: the emulator panel is a model."
+        },
+        {
+          "address": "0c0ed10c",
+          "type": "PLATE",
+          "text": "Touch released: returns if speed_substate is 0x43, clears jog_touched (0x0CE6D0F3) and, in VINYL mode only, runs the release path. [static]"
         },
         {
           "address": "0c0ed178",
