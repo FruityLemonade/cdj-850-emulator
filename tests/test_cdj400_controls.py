@@ -15,6 +15,15 @@ clock. Panel frames are stamped with the guest time they were sent at (the
 polled through a read-only emulator register of the FPGA (VCLOCK). Wall-clock
 timeouts only bound how long a wait may take before it gives up.
 
+Inputs are stamped too. Each read of the clock is a monitor round trip (about
+45 ms of wall time, 0.2 s of guest time between polls on a 4-vCPU host), far
+too coarse for a platter pumped every 10 ms or for a hold that must still be
+down when it is measured. So Deck.schedule() stops the VM, reads the clock,
+sends key lines stamped "@<guest_ms>" and resumes: the FPGA model queues them
+and applies each at its guest time, with its duration counted from the stamp
+(hw/cdj/boards/cdj400/fpga.c). The deck app sends unstamped lines, which
+still take effect when they arrive.
+
 Media: extract/cdj400/tonestick.img, or CDJ400_TONE_STICK.
 """
 import json
@@ -175,6 +184,40 @@ class Deck:
             assert time.monotonic() < give_up, "guest clock stalled"
             time.sleep(0.02)
 
+    def vsleep_until(self, t):
+        """Sleep until guest time `t` (seconds)."""
+        now = self.vnow()
+        give_up = time.monotonic() + WALL_PER_GUEST_S * max(t - now, 1)
+        while now < t:
+            assert time.monotonic() < give_up, "guest clock stalled"
+            time.sleep(0.02)
+            now = self.vnow()
+
+    def _cmd(self, cmd):
+        self.mon.sendall(f"{cmd}\n".encode())
+        return self._prompt()
+
+    def schedule(self, events, lead=0.02):
+        """Send key lines to take effect at exact guest times: `events` is
+        [(offset_s, datagram)], offsets from the returned guest time t0. The
+        VM (and with -icount its clock) is stopped while they go out, so none
+        can arrive late."""
+        self._cmd("stop")
+        try:
+            t0 = self.vnow() + lead
+            batch = ""
+            for off, line in events:
+                entry = f"@{round((t0 + off) * 1000)} {line}\n"
+                if len(batch) + len(entry) > 1400:
+                    self.keys.sendto(batch.encode(), ("127.0.0.1", self.kp))
+                    batch = ""
+                batch += entry
+            if batch:
+                self.keys.sendto(batch.encode(), ("127.0.0.1", self.kp))
+        finally:
+            self._cmd("cont")
+        return t0
+
     def _prompt(self):
         buf, end = b"", time.monotonic() + 60
         while not buf.endswith(b"(qemu) ") and time.monotonic() < end:
@@ -193,8 +236,8 @@ class Deck:
         return int(m.group(1), 16) if m else None
 
     def press(self, key, ms=200, settle=1.0):
-        self.keys.sendto(f"{key[0]:#04x}:{key[1]}:{ms}:or".encode(), ("127.0.0.1", self.kp))
-        self.vsleep(ms / 1000 + settle)
+        t0 = self.schedule([(0, f"{key[0]:#04x}:{key[1]}:{ms}:or")])
+        self.vsleep_until(t0 + ms / 1000 + settle)
 
     def send(self, datagram):
         self.keys.sendto(datagram.encode(), ("127.0.0.1", self.kp))
@@ -224,7 +267,12 @@ class Deck:
     def times(self, secs):
         t0 = self.vnow()
         self.vsleep(secs)
-        return [s for s in (self.seconds(f) for t, f in self.frames if t >= t0) if s is not None]
+        return self.times_between(t0, float("inf"))
+
+    def times_between(self, a, b):
+        """The time display of the frames sent in guest time [a, b)."""
+        self.pump()
+        return [s for s in (self.seconds(f) for t, f in self.frames if a <= t < b) if s is not None]
 
     def mid_track(self, elapsed=4.0, left=12.0, timeout=60.0):
         """Wait for a play position the firmware's loop and reverse guards
@@ -254,6 +302,9 @@ class Deck:
     def shi_cmds(self):
         return re.findall(r"cdj400\.dsp_shi: cmd ([0-9a-f]{6}) ", self.log.read_text())
 
+    def late_keys(self):
+        return re.findall(r"cdj400\.fpga: stamped key .*", self.log.read_text())
+
     def close(self):
         try:
             self.mon.sendall(b"quit\n")
@@ -282,7 +333,9 @@ def deck(tmp_path_factory):
         pytest.fail("the tone stick did not autoplay")
     d.vsleep(1)
     yield d
+    late = d.late_keys()
     d.close()
+    assert not late, late
 
 
 def test_direction_rev(deck):
@@ -401,19 +454,27 @@ def test_out_adjust(deck):
     assert deck.rd(LOOP_ACTIVE) == 0
 
 
-def _jog(deck, degrees_s, secs, touch):
+def _jog(deck, degrees_s, secs, touch, step=0.01):
+    """Turn the platter at `degrees_s` for `secs` of guest time. The app's
+    own Jog is pumped by hand (no thread) every `step` of guest time, and
+    what it sends goes out as one stamped schedule, so the platter turns
+    as smoothly as it does from the app, however coarsely the test can read
+    the guest clock. Returns the guest time the hand lets go."""
     sys.path.insert(0, str(ROOT / "app"))
     from controls import Jog  # noqa: E402
     face = json.loads((ROOT / "app/faces/cdj400/face.json").read_text())
-    jog = Jog(deck.send, **face["jog"]["counter"])
-    if touch:                       # pumped by hand in guest time, no thread
+    events, now = [], 0.0
+    jog = Jog(lambda line: events.append((now, line)), **face["jog"]["counter"])
+    if touch:
         jog.touch(True)
-    end = deck.vnow() + secs
-    while (now := deck.vnow()) < end:
-        jog.turn(degrees_s * 0.03, now)
-        deck.vsleep(0.03)
+    for k in range(1, round(secs / step) + 1):
+        now = k * step
+        jog.turn(degrees_s * step, now)
     jog.touch(False)
-    jog.release(deck.vnow())
+    jog.release(now)
+    t0 = deck.schedule(events)
+    deck.vsleep_until(t0 + secs)
+    return t0 + secs
 
 
 @pytest.mark.parametrize("vinyl, key, select, name, lamp, fx_bit", [
@@ -549,11 +610,11 @@ def test_cue(deck):
     ts = deck.times(1.5)
     assert max(ts) - min(ts) < 0.05 and abs(ts[-1] - cue) < 0.1, (cue, ts)
     assert deck.last()[105] & 0x08                        # CUE lamp lit
-    deck.send("0x0e:64:2500:or")                          # hold: preview plays
-    deck.vsleep(1.8)
-    ts = deck.times(0.5)
-    assert cue - ts[-1] > 1.2, (cue, ts)
-    deck.vsleep(1.5)                                      # released: back at the cue
+    t0 = deck.schedule([(0, "0x0e:64:2500:or")])          # hold: preview plays
+    deck.vsleep_until(t0 + 2.3)
+    ts = deck.times_between(t0 + 1.8, t0 + 2.3)
+    assert ts and cue - ts[-1] > 1.2, (cue, ts)
+    deck.vsleep_until(t0 + 4.0)                           # released: back at the cue
     ts = deck.times(1.5)
     assert max(ts) - min(ts) < 0.05 and abs(ts[-1] - cue) < 0.1, (cue, ts)
 
@@ -564,18 +625,20 @@ def test_search_transport(deck):
     _to_track1(deck)
     deck.mid_track(left=26.0)
     start = deck.seconds(deck.last())
-    deck.send("0x0f:16:1200:or")
-    ts = deck.times(1.1)
+    t0 = deck.schedule([(0, "0x0f:16:1200:or")])
+    deck.vsleep_until(t0 + 1.1)
+    ts = deck.times_between(t0, t0 + 1.1)
     assert start - min(ts) > 4, (start, ts)               # normal play is ~1 s
-    deck.vsleep(0.8)
+    deck.vsleep_until(t0 + 2.0)
     ts = deck.times(1.5)
     assert 0.8 < ts[0] - ts[-1] < 2.2, ts                 # back to 1x
     deck.mid_track(left=26.0)
     start = deck.seconds(deck.last())
-    deck.send("0x0f:32:1800:or")
-    ts = deck.times(1.7)
+    t0 = deck.schedule([(0, "0x0f:32:1800:or")])
+    deck.vsleep_until(t0 + 1.7)
+    ts = deck.times_between(t0, t0 + 1.7)
     assert max(ts) - start > 2, (start, ts)               # REMAIN counts up
-    deck.vsleep(0.8)
+    deck.vsleep_until(t0 + 2.6)
     ts = deck.times(1.5)
     assert 0.8 < ts[0] - ts[-1] < 2.2, ts
 

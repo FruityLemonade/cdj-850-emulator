@@ -19,6 +19,17 @@
  *   +0x001E  FPGA version register (0x0100 = v1.00)
  *   +0x0100  Emulator only: QEMU_CLOCK_VIRTUAL in ms (32-bit read), for
  *            tests that read it with the monitor's `xp`; firmware never does
+ *
+ * Key datagrams on CDJ_PANEL_KEYSOCK (cdj_panelkeys.h) take effect when the
+ * firmware next polls the panel, and their <dur_ms> runs on the guest clock
+ * (QEMU_CLOCK_VIRTUAL) from then. A line may carry a guest-time stamp,
+ * "@<guest_ms> <off>:<val>:<dur_ms>[:<op>]": it is queued and takes effect at
+ * the first panel poll at or after that guest time, and its duration starts
+ * at the stamp. One datagram may carry several lines, separated by '\n'.
+ * Unstamped lines (the deck app, scripts) keep the old meaning. Stamps let a
+ * test that can only read the guest clock coarsely (the monitor's `xp`) lay
+ * out inputs at exact guest times under -icount, such as the 10 ms steps of a
+ * turning platter (tests/test_cdj400_controls.py).
  */
 #include "fpga.h"
 #include "cdj_getenv.h"
@@ -27,6 +38,7 @@
 #include "dsp56300.h"
 #include "mcf5249.h"
 #include "qapi/error.h"
+#include "qemu/cutils.h"
 #include "qemu/log.h"
 #include "qemu/timer.h"
 
@@ -37,6 +49,9 @@
 #define FPGA_LIVE_PRESS_MAX  32
 #define FPGA_HOLD_DEFAULT_MS 120
 #define FPGA_REL_MIN_MS      25
+#define FPGA_KEY_QUEUE_MAX   4096
+#define FPGA_KEY_LINE_MAX    48
+#define FPGA_KEY_DGRAM_MAX   2048
 #define FPGA_TEMPO_CENTRE    0x8000
 
 #define FPGA_AUDIO_CAPACITY      0x7ff
@@ -108,6 +123,12 @@ typedef struct CDJ400LivePress {
     int64_t dur_ms;
 } CDJ400LivePress;
 
+/* A key line stamped with the guest time it takes effect at. */
+typedef struct CDJ400QueuedKey {
+    int64_t at_ms;
+    char line[FPGA_KEY_LINE_MAX];
+} CDJ400QueuedKey;
+
 struct CDJ400FPGAState {
     SysBusDevice parent_obj;
     MemoryRegion iomem;
@@ -124,6 +145,11 @@ struct CDJ400FPGAState {
     int key_fd;
     CDJ400LivePress live_press[FPGA_LIVE_PRESS_MAX];
     unsigned live_press_n;
+    CDJ400QueuedKey key_queue[FPGA_KEY_QUEUE_MAX];   /* sorted by at_ms */
+    unsigned key_queue_head;
+    unsigned key_queue_n;
+    uint64_t key_queue_dropped;
+    uint64_t key_queue_late;
     uint8_t lvl[12];            /* RX pkt[0..11] analog words, big-endian */
 
     uint16_t tx_buf[64];
@@ -432,18 +458,102 @@ static void fpga_feed_key(CDJ400FPGAState *s, const char *msg, int64_t now_ms)
     }
 }
 
-static void fpga_drain_keys(CDJ400FPGAState *s, int64_t now_ms)
+/* Queue a stamped line, keeping the queue in stamp order (stable). */
+static void fpga_queue_key(CDJ400FPGAState *s, int64_t at_ms, const char *line)
 {
-    char msg[64];
-    ssize_t n;
+    CDJ400QueuedKey *q;
+    unsigned i;
 
-    if (s->key_fd < 0) {
+    if (s->key_queue_n == FPGA_KEY_QUEUE_MAX) {
+        if (!s->key_queue_dropped++) {
+            fprintf(stderr, "cdj400.fpga: stamped key queue full, dropping\n");
+        }
         return;
     }
-    while ((n = recv(s->key_fd, msg, sizeof(msg) - 1, 0)) > 0) {
-        msg[n] = '\0';
-        fpga_feed_key(s, msg, now_ms);
+    if (s->key_queue_head + s->key_queue_n == FPGA_KEY_QUEUE_MAX) {
+        memmove(s->key_queue, s->key_queue + s->key_queue_head,
+                s->key_queue_n * sizeof(s->key_queue[0]));
+        s->key_queue_head = 0;
     }
+    q = s->key_queue + s->key_queue_head;
+    for (i = s->key_queue_n; i > 0 && q[i - 1].at_ms > at_ms; i--) {
+        q[i] = q[i - 1];
+    }
+    q[i].at_ms = at_ms;
+    pstrcpy(q[i].line, sizeof(q[i].line), line);
+    s->key_queue_n++;
+}
+
+/* Feed every queued line whose guest time has come, at its own stamp. */
+static void fpga_run_key_queue(CDJ400FPGAState *s, int64_t now_ms)
+{
+    while (s->key_queue_n) {
+        CDJ400QueuedKey *q = &s->key_queue[s->key_queue_head];
+
+        if (q->at_ms > now_ms) {
+            break;
+        }
+        fpga_feed_key(s, q->line, q->at_ms);
+        s->key_queue_head++;
+        s->key_queue_n--;
+    }
+    if (!s->key_queue_n) {
+        s->key_queue_head = 0;
+    }
+}
+
+static void fpga_take_line(CDJ400FPGAState *s, char *line, int64_t now_ms)
+{
+    char *end;
+    int64_t at_ms;
+
+    while (*line == ' ' || *line == '\r') {
+        line++;
+    }
+    if (*line != '@') {
+        fpga_feed_key(s, line, now_ms);
+        return;
+    }
+    at_ms = strtoll(line + 1, &end, 0);
+    if (end == line + 1) {
+        return;
+    }
+    while (*end == ' ') {
+        end++;
+    }
+    if (at_ms < now_ms) {
+        /* Arrived after its time: it still counts from its stamp. */
+        if (!s->key_queue_late++) {
+            fprintf(stderr, "cdj400.fpga: stamped key %" PRId64 " ms late\n",
+                    now_ms - at_ms);
+        }
+    }
+    fpga_queue_key(s, at_ms, end);
+}
+
+static void fpga_drain_keys(CDJ400FPGAState *s, int64_t now_ms)
+{
+    char msg[FPGA_KEY_DGRAM_MAX];
+    ssize_t n;
+
+    if (s->key_fd >= 0) {
+        while ((n = recv(s->key_fd, msg, sizeof(msg) - 1, 0)) > 0) {
+            char *line = msg, *nl;
+
+            msg[n] = '\0';
+            do {
+                nl = strchr(line, '\n');
+                if (nl) {
+                    *nl = '\0';
+                }
+                if (*line) {
+                    fpga_take_line(s, line, now_ms);
+                }
+                line = nl + 1;
+            } while (nl);
+        }
+    }
+    fpga_run_key_queue(s, now_ms);
 }
 
 static void fpga_build_rx_packet(CDJ400FPGAState *s)
@@ -667,6 +777,7 @@ static void cdj400_fpga_reset(DeviceState *dev)
     memset(s->audio_tag_fifo, 0, sizeof(s->audio_tag_fifo));
     memset(s->lvl, 0, sizeof(s->lvl));
     s->live_press_n = 0;
+    s->key_queue_head = s->key_queue_n = 0;
     /* w2 wiper and w3 centre reference: tempo 0.00 % (w3 == 0 blanks it). */
     s->lvl[4] = s->lvl[6] = FPGA_TEMPO_CENTRE >> 8;
     s->regs[1] = FPGA_AUDIO_IRQ_MASK;
