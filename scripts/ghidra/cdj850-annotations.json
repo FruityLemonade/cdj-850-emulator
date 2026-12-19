@@ -344,6 +344,10 @@
           "name": "dsp_build_runtime_shi_command"
         },
         {
+          "address": "0c006494",
+          "name": "dsp_play_command_set_shi_mode"
+        },
+        {
           "address": "0c00851e",
           "name": "ring_sector_to_frame"
         },
@@ -360,8 +364,20 @@
           "name": "loop_is_short"
         },
         {
+          "address": "0c01475e",
+          "name": "djcontrol_handle_message"
+        },
+        {
           "address": "0c014fc8",
           "name": "DjControlTask"
+        },
+        {
+          "address": "0c0154b8",
+          "name": "usb_audio_set_fixed_speed"
+        },
+        {
+          "address": "0c0154f6",
+          "name": "usb_audio_frames_reach_40ms"
         },
         {
           "address": "0c0158d4",
@@ -992,6 +1008,10 @@
           "name": "kernel_delay_ms"
         },
         {
+          "address": "0c0d054a",
+          "name": "usb_audio_set_cur_sampling_freq"
+        },
+        {
           "address": "0c0d1a2c",
           "name": "usb_vbus_read_debounced"
         },
@@ -1330,6 +1350,10 @@
         {
           "address": "0c10b564",
           "name": "usbTask"
+        },
+        {
+          "address": "0c10b700",
+          "name": "usb_audio_set_rate_flag"
         },
         {
           "address": "0c10dba6",
@@ -1723,12 +1747,17 @@
         {
           "address": "0c005d54",
           "type": "PLATE",
-          "text": "Pack the runtime SHI command as two big-endian 24-bit words. Word 0 has bit 23 set, bit 15 HOLD and bit 10 reverse. Word 1 holds the speed (0x080000 = 1x), with bit 22 selecting Master Tempo. Word 0 bits 15:0 come from the u16 dsp_shi_word0_flags (0x0CE6C938), except while the mode byte 0x0C7F66C8 is 2 (0x0C005D60): then word 0 carries 0x8000 and word 1 the speed from 0x0C7F6764, so effect bits set in the flags don't reach the DSP in that mode. Called with jsr/n at 0x0C014E0A and 0x0C01589C, so the mov #6,r6 after each runs on return, not as an argument. [static]"
+          "text": "Pack the runtime SHI command as two big-endian 24-bit words. Word 0 has bit 23 set, bit 15 HOLD and bit 10 reverse. Word 1 holds the speed (0x080000 = 1x), with bit 22 selecting Master Tempo. Word 0 bits 15:0 come from the u16 dsp_shi_word0_flags (0x0CE6C938), except while the mode byte 0x0C7F66C8 is 2 (0x0C005D60): then word 0 carries 0x8000 and word 1 the speed from 0x0C7F6764, so effect bits set in the flags don't reach the DSP in that mode. Called with jsr/n at 0x0C014E0A and 0x0C01589C, so the mov #6,r6 after each runs on return, not as an argument. [static] Mode 2 is USB audio (PC mode), see 0x0C006494."
         },
         {
           "address": "0c005eee",
           "type": "PRE",
           "text": "Word 0 bits 15:0 come from dsp_shi_word0_flags (0x0CE6C938) with bit 13 cleared. The DSP jog-effect fields (bits 12:8 and 7:0, laid out as in the CDJ-400's 0x311188B0) therefore pass through unchanged. Only bit 15 (HOLD) and bit 10 (reverse) have known writers (player_compute_dsp_speed_and_hold). Bit 14 also passes, so a mod can produce TRANS: 0x0800 while it is on, plus 0x4000 during each muted half-slice. The CDJ-400 times this from a 48 ms clock; on the CDJ-850 time it from the play position against the beat grid (docs/cdj400.md, TRANS on the CDJ-850)."
+        },
+        {
+          "address": "0c006494",
+          "type": "PLATE",
+          "text": "Play command handler. Sets dsp_shi_mode (0x0C7F66C8): command byte +16 = 15 with bit 0 of +17 set gives 2 (USB audio, PC mode: PCM ring reset, fixed speed, wait 10); 15 with bit 0 clear gives 0 (stream stopped); any other command gives 1 (deck playback, wait 3)."
         },
         {
           "address": "0c00851e",
@@ -1749,6 +1778,11 @@
           "address": "0c014fc8",
           "type": "PLATE",
           "text": "Entry named DjControlTask by the 20-byte descriptor at 0x0C14F7CC. Waits on flag 2, reads audio commands from mailbox 2, and runs the audio state machine."
+        },
+        {
+          "address": "0c0154b8",
+          "type": "PLATE",
+          "text": "Store the USB-audio speed in 0x0C7F6764: 0x080000 (1x) at 44.1 kHz, 0x08B51D (48000/44100) when usb_audio_rate_48k is set."
         },
         {
           "address": "0c0158d4",
@@ -2211,6 +2245,11 @@
           "text": "Writes IPR02 with IRQ7 priority 0 to mask DSPDREQ before preparing the PCM block. The read of IPR02 is at 0x0C076640."
         },
         {
+          "address": "0c0766aa",
+          "type": "PRE",
+          "text": "dsp_shi_mode 2 (USB audio): feed the DSP from the PCM ring; below 84 buffered frames stop the stream and rewind the ring."
+        },
+        {
           "address": "0c0766b8",
           "type": "EOL",
           "text": "Loads pool 0x0C076764 (0x0C015258); only inside the 0x0C7F66C8 == 2 branch of irq7_dspdreq_isr (not USB playback). [static]"
@@ -2464,6 +2503,11 @@
           "address": "0c0ce17c",
           "type": "PLATE",
           "text": "RTOS: wait for a free message block; the only place audio_send_cmd can block, before it queues."
+        },
+        {
+          "address": "0c0d054a",
+          "type": "PLATE",
+          "text": "Audio-class SET_CUR sampling frequency (bmRequestType 0x22, wValue 0x0100, endpoint 1): passes the rate from 0x0CE64584 to usb_audio_set_rate_flag when it changes."
         },
         {
           "address": "0c0d1a2c",
@@ -2904,6 +2948,11 @@
           "address": "0c10b564",
           "type": "PLATE",
           "text": "usbTask entry from the task descriptor at 0x0C1ACBC4. The board uses one USB controller with PB10 selecting USB-A host (high) or USB-B PC device (low)."
+        },
+        {
+          "address": "0c10b700",
+          "type": "PLATE",
+          "text": "usb_audio_rate_48k (0x0C7F6761) = 0 for 44100 Hz, 1 for 48000 Hz, 0xFF otherwise."
         },
         {
           "address": "0c10dcea",
@@ -3647,6 +3696,10 @@
           "name": "track_length_frames"
         },
         {
+          "address": "0c7f6600",
+          "name": "djcontrol_play_command"
+        },
+        {
           "address": "0c7f6625",
           "name": "usb_play_substate"
         },
@@ -3679,12 +3732,28 @@
           "name": "usb_ring_behind_sectors"
         },
         {
+          "address": "0c7f66c8",
+          "name": "dsp_shi_mode"
+        },
+        {
           "address": "0c7f671b",
           "name": "dsp_shi_tx_frame"
         },
         {
           "address": "0c7f6721",
           "name": "dsp_shi_rx_frame"
+        },
+        {
+          "address": "0c7f6760",
+          "name": "usb_audio_ring_blocks"
+        },
+        {
+          "address": "0c7f6761",
+          "name": "usb_audio_rate_48k"
+        },
+        {
+          "address": "0c7f6764",
+          "name": "usb_audio_speed"
         },
         {
           "address": "0c7f677c",
@@ -3909,6 +3978,10 @@
         {
           "address": "0ce5a9ec",
           "name": "usb_audio_read_abort"
+        },
+        {
+          "address": "0ce64584",
+          "name": "usb_ep0_data"
         },
         {
           "address": "0ce649ac",
