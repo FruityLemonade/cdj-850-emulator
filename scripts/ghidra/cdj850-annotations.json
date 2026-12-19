@@ -1096,6 +1096,10 @@
           "name": "player_compute_dsp_speed_and_hold"
         },
         {
+          "address": "0c0d60bc",
+          "name": "panel_rx_frame_unpack"
+        },
+        {
           "address": "0c0d610c",
           "name": "panel_unpack_buttons"
         },
@@ -1314,6 +1318,10 @@
         {
           "address": "0c0ff7d4",
           "name": "cd_task_tick"
+        },
+        {
+          "address": "0c102b22",
+          "name": "test_flags_any_set"
         },
         {
           "address": "0c105004",
@@ -1748,6 +1756,11 @@
           "address": "0c005d54",
           "type": "PLATE",
           "text": "Pack the runtime SHI command as two big-endian 24-bit words. Word 0 has bit 23 set, bit 15 HOLD and bit 10 reverse. Word 1 holds the speed (0x080000 = 1x), with bit 22 selecting Master Tempo. Word 0 bits 15:0 come from the u16 dsp_shi_word0_flags (0x0CE6C938), except while the mode byte 0x0C7F66C8 is 2 (0x0C005D60): then word 0 carries 0x8000 and word 1 the speed from 0x0C7F6764, so effect bits set in the flags don't reach the DSP in that mode. Called with jsr/n at 0x0C014E0A and 0x0C01589C, so the mov #6,r6 after each runs on return, not as an argument. [static] Mode 2 is USB audio (PC mode), see 0x0C006494."
+        },
+        {
+          "address": "0c005d74",
+          "type": "EOL",
+          "text": "Mode 1 (0x0C7F66C8 != 2): word 1 = dsp_target_speed (r13) and word 0 = dsp_shi_word0_flags (r14) are read here, once, at the start. mods/jog_fx ROLL clears word-1 bit 22 (Master Tempo) with IRQs masked just before the call and puts it back afterwards unless the playertask rewrote the word, as the CDJ-400 packer clears it for ROLL (0x3106AD8C). [static + emu]"
         },
         {
           "address": "0c005eee",
@@ -2262,7 +2275,7 @@
         {
           "address": "0c07715e",
           "type": "EOL",
-          "text": "Loads pool 0x0C07730C (isr_loop_out_reached): the forward path's loop-out test, once per block while a loop plays; pcm_read_ptr already names the next block. loop_roll and quant_loops redirect the word (service-gated) to the shared dispatcher c850_loop_out_isr: the roll's shadow count and landing, then quant_loops' block-precise loop wrap (84-sample blocks from the grid), then stock. [static + emu]"
+          "text": "Loads pool 0x0C07730C (isr_loop_out_reached): the forward path's loop-out test, once per block while a loop plays; pcm_read_ptr already names the next block. jog_fx, loop_roll and quant_loops redirect the word (service-gated) to the shared dispatcher c850_loop_out_isr: jog_fx's ROLL wrap (roll_len blocks from the touch) and its landing on the shadow, then loop_roll's shadow count and landing, then quant_loops' block-precise loop wrap (84-sample blocks from the grid), then stock. [static + emu]"
         },
         {
           "address": "0c077570",
@@ -2590,9 +2603,19 @@
           "text": "Compute the DSP target speed from the fader, range, jog bend and VINYL ramp state. Updates 0x0CE6C940 and the HOLD flag at 0x0CE6C938."
         },
         {
+          "address": "0c0d60bc",
+          "type": "PLATE",
+          "text": "Panel frame unpack, called only through pool 0x0C0ED24C (read at 0x0C0ED1D6, playertask loop). Unless a test flag is set (0x0C102B22) it copies RX1 bytes 1..14 and RX2 bytes 1..12 of the raw frame 0x0CE6C960 to 0x0CE6C980.. and runs the jog readers (0x0C0D64E4, 0x0C0D6726) on the copy. It reads the raw frame only at 0x0C0D610E, through pool 0x0C0D62EC, and checks no checksum [static]. mods/jog_fx wraps it: the jog sets the effect depth."
+        },
+        {
           "address": "0c0d610c",
           "type": "PLATE",
           "text": "Unpack panel button state using the tables at 0x0C194EA4 and 0x0C194FD8. Panel RX 0x01 carries rotary, pitch and jog words with checksum at byte 15. RX 0x02 carries button banks and the VINYL pot with checksum at byte 12."
+        },
+        {
+          "address": "0c0d610e",
+          "type": "PRE",
+          "text": "The only read of the raw panel frame (pool 0x0C0D62EC = 0x0CE6C960). txi1_panel_isr can rewrite the frame at any time; jog_fx_unpack points this word at an IRQ-masked copy for the call and puts it back."
         },
         {
           "address": "0c0d7464",
@@ -2697,7 +2720,7 @@
         {
           "address": "0c0e570a",
           "type": "PLATE",
-          "text": "auto_beat_loop_set(beats 1/2/4/8): stores beats in 0x0C1E1088. With no loop active (0x0CE6D0ED == 0) sets D1C0 (0x0CE6D1C0) to the current frame, runs beat_loop_out_from_bpm and sends audio cmd 6 with the out frame. The other audio_send_cmd loads in it are the resize sends (flag 1)."
+          "text": "auto_beat_loop_set(beats 1/2/4/8): stores beats in 0x0C1E1088. With no loop active (0x0CE6D0ED == 0) sets D1C0 (0x0CE6D1C0) to the current frame, runs beat_loop_out_from_bpm and sends audio cmd 6 with the out frame. The other audio_send_cmd loads in it are the resize sends (flag 1). [emu] One BEAT 1 bit set in K1 (0x0CE6CA0A) from c850_ui_tick for a single tick, USB playing (state 3), starts the auto loop (state 4) within one playertask poll; one RELOOP bit in K0 the same way leaves it (state 3, 0x0CE6D0ED = 0). mods/jog_fx ROLL starts and ends its loop like this."
         },
         {
           "address": "0c0e5d08",
@@ -2793,6 +2816,11 @@
           "address": "0c0ed178",
           "type": "PLATE",
           "text": "playertask entry (priority 2): the key loop. Calls panel_keys_to_internal_words (0x0C0ED1FA), player_state_tick (0x0C0ED274) and the key handlers, and waits on an event flag at 0x0C0ED1B0 (pool 0x0C0ED244)."
+        },
+        {
+          "address": "0c0ed1d6",
+          "type": "PRE",
+          "text": "Pool 0x0C0ED24C -> panel_rx_frame_unpack (0x0C0D60BC); mods/jog_fx redirects it to jog_fx_unpack."
         },
         {
           "address": "0c0ed244",
@@ -2895,6 +2923,11 @@
           "text": "SCIF1 TXI1 vector 199 services further 16-byte frames in the same PNL_XBUSY window until MAIN clears TIE."
         },
         {
+          "address": "0c0fa1de",
+          "type": "PRE",
+          "text": "RX frame accepted only if the sum8ec checksum (byte 15) matches and byte 0 is the frame type (1 here; 2 at 0x0C0FA236); then 16 bytes go to 0x0CE6C960 (RX2: 0x0CE6C970). A bad frame counts at 0x0CE95138 / +4 [static]."
+        },
+        {
           "address": "0c0faada",
           "type": "PLATE",
           "text": "Clears the CD sector ring: memset(0x2DF79F50, 0, 0x660B0) through the uncached mirror, 151 slots of 0xAD0 ending exactly at 0x0DFE0000 (the size is a movi20 immediate, so no literal shows it). Runs at boot (104,492 longword stores). Not a function in a fresh import; created by the annotation script."
@@ -2923,6 +2956,11 @@
           "address": "0c0fd7cc",
           "type": "PLATE",
           "text": "Bring up the CD servo on its Port E bus. PE7 is SRVRST."
+        },
+        {
+          "address": "0c102b22",
+          "type": "PLATE",
+          "text": "Returns 1 if any of the 41 words at 0x0CEE3CF8 is 1 (test and key-log modes), else 0. Not a checksum check: panel_rx_frame_unpack skips the copy while it returns 1."
         },
         {
           "address": "0c107932",
@@ -3477,12 +3515,12 @@
         {
           "address": "0c014e08",
           "type": "PRE",
-          "text": "Loads pool 0x0C014EDC (dsp_build_runtime_shi_command), read only here, then calls ssu0_dsp_exchange: the runtime SHI command of the forward path (FUN_0C014A54, mode byte 0x0C7F66C8 == 1). DjControlTask runs this on every wake of its event-flag-2 wait, whose timeout audio_task_wait_ticks (0x0C7F6638) is set to 3 or 10. A word-0 bit set in dsp_shi_word0_flags therefore reaches the DSP within about 3 to 10 ms, assuming a 1 ms kernel tick (not measured). A TRANS mod can redirect this pool word to a wrapper that sets bits 11 and 14 from the play position, then calls 0x0C005D54."
+          "text": "Loads pool 0x0C014EDC (dsp_build_runtime_shi_command), read only here, then calls ssu0_dsp_exchange: the runtime SHI command of the forward path (FUN_0C014A54, mode byte 0x0C7F66C8 == 1). DjControlTask runs this on every wake of its event-flag-2 wait, whose timeout audio_task_wait_ticks (0x0C7F6638) is set to 3 or 10. Measured during USB playback: every 9.3 ms on average (290 sends in 2690 ms of the 1 ms tick) [emulator]. The jsr/n sets no argument. Inside the boot-critical closure; mods/jog_fx redirects the word (a gated boot pool) to jog_fx_shi_send, which sets the TRANS bits 11 and 14 from the play position, then calls 0x0C005D54."
         },
         {
           "address": "0c01589a",
           "type": "PRE",
-          "text": "Loads pool 0x0C0159BC (dsp_build_runtime_shi_command), read only here: the runtime SHI send at the end of FUN_0C01550C, DjControlTask's path when 0x0C7F66C8 == 2. A TRANS mod must cover this pool word as well as 0x0C014EDC."
+          "text": "Loads pool 0x0C0159BC (dsp_build_runtime_shi_command), read only here: the runtime SHI send at the end of FUN_0C01550C, DjControlTask's path when 0x0C7F66C8 == 2 (USB audio, PC mode). In that mode the builder sends word 0 = 0x8000 and ignores the flags, so the jog effects (mods/jog_fx) leave this word stock."
         },
         {
           "address": "0c014fea",
@@ -3510,6 +3548,10 @@
         {
           "address": "0c0c68fc",
           "name": "isr_stub_template"
+        },
+        {
+          "address": "0c0d62ec",
+          "name": "pool_panel_rx_raw_frame"
         },
         {
           "address": "0c0d9194",
@@ -4058,6 +4100,14 @@
         {
           "address": "0ce6c940",
           "name": "dsp_target_speed"
+        },
+        {
+          "address": "0ce6c960",
+          "name": "panel_rx_raw_frame"
+        },
+        {
+          "address": "0ce6c980",
+          "name": "panel_rx_frame_copy"
         },
         {
           "address": "0ce6c988",
