@@ -42,3 +42,7 @@ stored here.
   replays the `<ms>` of source after 1 s forever, as CDJ-400 MAIN feeds a ROLL
   loop. `FX_DUMP_Y=<addr>:<count>` (hex) prints Y memory after the run, for
   example `b8:4`, the effect handler table.
+  `FX_XLOG=<file>:<s>` logs X:$04 (read pointer), X:$1D, X:$29, X:$2A, X:$1E and
+  X:$1F for each output frame over 0.2 s from `<s>`. `FX_TRACE_M=1` prints the
+  values each M register took. For ROLL use `FX_CMD_SLOTS=882`, the 10 ms MAIN
+  cadence: each command restarts the DSP's speed ramp.

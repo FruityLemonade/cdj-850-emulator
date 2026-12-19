@@ -43,8 +43,16 @@ static int16_t feed_next(double *ph)
 
 static FILE *out;
 static unsigned long nout;
+static FILE *xlog; static double xlog_from;
+static void xlog_frame(void)
+{   /* FX_XLOG=<file>:<from s>: per output frame, X:$04 X:$1D X:$29 X:$2A X:$1E X:$1F */
+    if (!xlog || nout < xlog_from * 44100 || nout > xlog_from * 44100 + 8820) return;
+    Dsp56300 *d = dsp;
+    fprintf(xlog, "%lu %06x %06x %06x %06x %06x %06x\n", nout, d->x[4], d->x[0x1d], d->x[0x29], d->x[0x2a], d->x[0x1e], d->x[0x1f]);
+}
 static void cdj_host_audio_put(CdjHostAudio *a, int16_t l, int16_t r)
 {
+    xlog_frame();
     int16_t s[2] = { l, r };
     fwrite(s, 2, 2, out);
     nout++;
@@ -97,6 +105,8 @@ int main(int argc, char **argv)
 {
     uint32_t lo = strtoul(argv[5], 0, 16), top = strtoul(argv[6], 0, 16);
     double secs = atof(argv[7]);
+    if (getenv("FX_XLOG")) { char f[512]; double t = 0; if (sscanf(getenv("FX_XLOG"), "%511[^:]:%lf", f, &t) >= 1) { xlog = fopen(f, "w"); xlog_from = t; } }
+    int trace_m = getenv("FX_TRACE_M") != NULL; static uint32_t mseen[8][16]; static int mseen_n[8];
     out = fopen(argv[8], "wb");
     src_beat = getenv("FX_SRC") != NULL;
     src_noise = src_beat && atoi(getenv("FX_SRC")) == 2;
@@ -170,7 +180,19 @@ int main(int argc, char **argv)
             dsp56300_esai_rx_push_quad(0x0f, w[0], w[1], w[2], w[3]);
         }
         dsp_run_slot(dsp);
+        if (trace_m) {   /* FX_TRACE_M: distinct values each M register takes */
+            for (int i = 0; i < 8; i++) {
+                int k; for (k = 0; k < mseen_n[i] && mseen[i][k] != dsp->m[i]; k++) {}
+                if (k == mseen_n[i] && k < 16) mseen[i][mseen_n[i]++] = dsp->m[i];
+            }
+        }
     }
+    if (trace_m)
+        for (int i = 0; i < 8; i++) {
+            fprintf(stderr, "m%d:", i);
+            for (int k = 0; k < mseen_n[i]; k++) fprintf(stderr, " %06x", mseen[i][k]);
+            fprintf(stderr, "\n");
+        }
     fprintf(stderr, "out frames=%lu fed=%lu last reply=%06x %06x pc=%06x\n", nout, fed, cmd_rx[0], cmd_rx[1], dsp->pc);
     if (getenv("FX_DUMP_Y")) {   /* FX_DUMP_Y=addr:count (hex): Y memory after the run */
         unsigned a = 0, c = 0;
