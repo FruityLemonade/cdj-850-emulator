@@ -3,7 +3,8 @@
  * usage: fx <seg1> <seg2> <seg3> <seg4> <word0_lo16_hex> <top8_hex> <secs> <out.raw> [850]
  * Segments are raw SHI boot frames (BE header + BE words).
  * Input: 1 kHz sine (or FX_SRC=1 beat), fed like the CDJ-400 FPGA or, with 850,
- * like CDJ-850 MAIN. See README.md. */
+ * like CDJ-850 MAIN. FX_GATE_MS toggles word-0 bit 14 (TRANS gate), FX_CMD_SLOTS
+ * sets the command interval. See README.md. */
 #include "dsp56300.c"   /* hw/cdj/common, via -I */
 #include <math.h>
 static int src_beat; static unsigned long src_n;
@@ -79,6 +80,10 @@ int main(int argc, char **argv)
     double secs = atof(argv[7]);
     out = fopen(argv[8], "wb");
     src_beat = getenv("FX_SRC") != NULL;
+    const char *ge = getenv("FX_GATE_MS"), *ce = getenv("FX_CMD_SLOTS");
+    double gate_ms = ge ? atof(ge) : 0;
+    unsigned long cmd_every = ce ? strtoul(ce, 0, 0) : 512;
+    if (!cmd_every) cmd_every = 512;
     int m850 = argc > 9 && !strcmp(argv[9], "850");
     if (m850) { ops.esai1_rx0_valid = false; ops.slot_budget = 1024; }
     dsp56300_init_ops(&ops);
@@ -90,8 +95,12 @@ int main(int argc, char **argv)
     unsigned long total = (unsigned long)(secs * 44100 * 2);   /* slots: 2 per frame */
     unsigned long fed = 0;
     for (unsigned long slot = 0; slot < total; slot++) {
-        if ((slot % 512) == 0) {
+        if ((slot % cmd_every) == 0) {
             uint32_t l2 = lo;
+            if (gate_ms > 0) {   /* TRANS: toggle word-0 bit 14 every gate_ms (CDJ-400 0x3101c800) */
+                double t = slot / 88.2;   /* ms */
+                l2 = (lo & ~0x4000u) | ((((unsigned long)(t / gate_ms)) & 1) ? 0x4000u : 0);
+            }
             if (getenv("FX_RAMP")) {   /* depth 0 -> ff -> 0, effect on after 1 s */
                 double t = slot / 88200.0, T = secs - 1.0;
                 if (t < 1.0) l2 = 0; else { double u = (t - 1.0) / T; unsigned dep = (unsigned)(255 * (u < 0.5 ? 2 * u : 2 - 2 * u)); l2 = (lo & 0xff00) | dep; }

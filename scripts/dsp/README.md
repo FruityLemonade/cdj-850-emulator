@@ -31,3 +31,6 @@ stored here.
   otherwise like the CDJ-400 FPGA. The source is a 1 kHz sine, or a beat with
   `FX_SRC=1`; `FX_RAMP=1` sweeps the depth byte 0 → 0xFF → 0 after 1 s. Set
   `CDJ850_DSP_IPS=1024` or more: effects starve the DSP at 384.
+  `FX_GATE_MS=<ms>` toggles word-0 bit 14 every `<ms>` (the CDJ-400 TRANS gate:
+  use word 0 `0800`, top `d2`, 48 ms). `FX_CMD_SLOTS=<n>` sends the command every
+  `<n>` slots instead of 512, for finer timing.

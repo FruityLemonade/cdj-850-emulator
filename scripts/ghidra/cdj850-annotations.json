@@ -208,7 +208,7 @@
         {
           "address": "P:000146",
           "type": "PRE",
-          "text": "Jog-effect fields of SHI word 0, parsed by the same code as CDJ-400 seg 4 (P:$12B there): bits 9:8 select the effect (1 JET, 2 WAH, 3 ROLL), bit 11 with effect 1 gives BUBBLE, bit 12 is the sign and bits 7:0 the depth. The new fields are compared with Y:$22 and stored there. CDJ-850 MAIN has no known writer of these bits. [emu: DSP core run standalone; with these bits set, JET, WAH and BUBBLE output matches the CDJ-400 program sample for sample]"
+          "text": "Jog-effect fields of SHI word 0, parsed by the same code as CDJ-400 seg 4 (P:$12B there): bits 9:8 select the effect (1 JET, 2 WAH, 3 ROLL), bit 11 with effect 1 gives BUBBLE, bit 12 is the sign and bits 7:0 the depth. The new fields are compared with Y:$22 and stored there. CDJ-850 MAIN has no known writer of these bits. [emu: DSP core run standalone; with these bits set, JET, WAH and BUBBLE output matches the CDJ-400 program sample for sample] Bit 14 with bit 11 mutes the output whatever bits 9:8 and the depth are; this is the CDJ-400 TRANS gate, which MAIN toggles every 48 ms (CDJ-400 0x3101c88e). [emu: standalone harness, 0x4800 gives silence and 0x0800 or 0x4000 alone leave the level unchanged; toggling bit 14 at 48 ms gives hard 48 ms on/off gating with about 1 ms edges]"
         },
         {
           "address": "P:000197",
@@ -1715,7 +1715,7 @@
         {
           "address": "0c005eee",
           "type": "PRE",
-          "text": "Word 0 bits 15:0 come from dsp_shi_word0_flags (0x0CE6C938) with bit 13 cleared. The DSP jog-effect fields (bits 12:8 and 7:0, laid out as in the CDJ-400's 0x311188B0) therefore pass through unchanged. Only bit 15 (HOLD) and bit 10 (reverse) have known writers (player_compute_dsp_speed_and_hold)."
+          "text": "Word 0 bits 15:0 come from dsp_shi_word0_flags (0x0CE6C938) with bit 13 cleared. The DSP jog-effect fields (bits 12:8 and 7:0, laid out as in the CDJ-400's 0x311188B0) therefore pass through unchanged. Only bit 15 (HOLD) and bit 10 (reverse) have known writers (player_compute_dsp_speed_and_hold). Bit 14 also passes, so a mod can produce CDJ-400 TRANS by writing 0x0800 and toggling 0x4000 every 48 ms."
         },
         {
           "address": "0c00851e",

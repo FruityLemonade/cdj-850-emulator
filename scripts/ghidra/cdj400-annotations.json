@@ -653,6 +653,18 @@
         {
           "address": "310714b4",
           "name": "step_play_frame"
+        },
+        {
+          "address": "31067a8c",
+          "name": "build_dsp_fx_word_vinyl_67a8c"
+        },
+        {
+          "address": "31067b78",
+          "name": "clear_dsp_fx_word_67b78"
+        },
+        {
+          "address": "3106aaac",
+          "name": "pack_dsp_runtime_shi_6aaac"
         }
       ],
       "labels": [
@@ -999,6 +1011,38 @@
         {
           "address": "317c0390",
           "name": "flash_log_flags"
+        },
+        {
+          "address": "311155b4",
+          "name": "trans_gate_open_ms"
+        },
+        {
+          "address": "311155c0",
+          "name": "trans_gate_mute"
+        },
+        {
+          "address": "311155c4",
+          "name": "trans_gate_running"
+        },
+        {
+          "address": "311155c8",
+          "name": "trans_gate_closed_ms"
+        },
+        {
+          "address": "311155d4",
+          "name": "trans_gate_t0_ms"
+        },
+        {
+          "address": "311155ef",
+          "name": "vinyl_jog_touch"
+        },
+        {
+          "address": "31115698",
+          "name": "jog_speed_pct"
+        },
+        {
+          "address": "317bf630",
+          "name": "tx_timer_ticks_1ms"
         }
       ],
       "comments": [
@@ -1240,7 +1284,7 @@
         {
           "address": "31067924",
           "type": "PLATE",
-          "text": "Builds dsp_fx_word: 0x100 JET/BUBBLE, 0x200 WAH, 0x300 ROLL/TRANS, 0x400 flag, 0x800 BUBBLE/TRANS set, 0x1000 negative, low byte depth 0..255 from the touched-jog delta. Sent to the DSP56371 over SHI as 0xF2xxxx/0xC2xxxx (see CDJ400_SHI_LOG)."
+          "text": "Builds dsp_fx_word for the CDJ-mode effects and the depth: case 0 JET 0x100, depth 0x3111569e; case 1 WAH 0x200, depth 0x311156a0; case 2 ROLL 0x300, depth 0x311156b2, only when 0x31118912 == 2 and the source state is not 5. 0x1000 is the sign and the low byte |depth|. The VINYL-mode variants (BUBBLE, TRANS) come from build_dsp_fx_word_vinyl_67a8c. Sent to the DSP56371 as the low 16 bits of SHI word 0 (bit 13 masked)."
         },
         {
           "address": "3101cd88",
@@ -1276,6 +1320,31 @@
           "address": "3103f468",
           "type": "PLATE",
           "text": "OUT ADJUST tick: moves cur_adjust_frame 0x31edcb5c by jog_delta_frames 0x31115694 via FUN_310714b4 (back floored at loop in), and copies it to loop_out_adjusted_frame 0x311156f0."
+        },
+        {
+          "address": "3101c88e",
+          "type": "PRE",
+          "text": "TRANS gate timer, run in VINYL mode while the platter is held or with TRANS on HOLD. On the first pass it stores the 1 ms ThreadX tick (0x317bf630) in trans_gate_t0_ms. The open and closed phases are each 48 ms (37 ms while jog_speed_pct >= 200, forced back to 48 with effect_hold). trans_gate_mute is 0 for elapsed < open and 1 for elapsed < open + closed, then t0 restarts. That gives a free-running 96 ms (10.4 Hz) square gate, or 74 ms. It is not derived from BPM (0x3111889a is not read here)."
+        },
+        {
+          "address": "31067a8c",
+          "type": "PLATE",
+          "text": "VINYL-mode effect word, called while the platter is held (0x311155e7 == 1, 0x3106768a) or with effect_hold set. Case 0 BUBBLE: 0x100|0x800|0xC0 (0xE0 when 0x311155e7 != 0). Case 1 WAH: 0x200|0x800|0x80 (0x95). Case 2 TRANS: clears the effect bits 9:8 and sets 0x800, with 0x4000 set while trans_gate_mute (0x311155c0) is 1 and cleared otherwise. The depth byte is left as it was. [emu: in the standalone DSP harness, word 0 = 0x4800 mutes the output of both the CDJ-400 and CDJ-850 programs; 0x0800 and 0x4000 alone leave the level unchanged]"
+        },
+        {
+          "address": "31067b22",
+          "type": "PRE",
+          "text": "TRANS: the DSP mutes while bits 14 and 11 are both set, so toggling 0x4000 at the trans_gate_mute rate makes the gate. Bits 9:8 are 0: TRANS is not the ROLL effect (0x300) with 0x800."
+        },
+        {
+          "address": "31067b78",
+          "type": "PLATE",
+          "text": "Turns the effect off: case 0 clears 0x100, 0x800 and the depth byte; case 1 clears 0x200, 0x800 and the depth byte; case 2 (TRANS) clears 0x300, 0x4000 and 0x800 and leaves the depth byte."
+        },
+        {
+          "address": "3106ab58",
+          "type": "PRE",
+          "text": "Clears word-0 top-byte bit 5 (SHI word-0 bit 21) for VINYL TRANS (held platter, or effect_hold). In the standalone DSP harness this makes no difference to the TRANS output. Word-1 bit 22 (Master Tempo) is cleared at 0x3106ad8c only for CDJ-mode ROLL (0x311155ee == 0, 0x31118912 == 2), not for TRANS."
         }
       ]
     }
