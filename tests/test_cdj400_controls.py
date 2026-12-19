@@ -411,10 +411,19 @@ def _jog(deck, degrees_s, secs, touch):
     jog = Jog(deck.send, **face["jog"]["counter"])
     if touch:                       # pumped by hand in guest time, no thread
         jog.touch(True)
-    end = deck.vnow() + secs
-    while (now := deck.vnow()) < end:
-        jog.turn(degrees_s * 0.03, now)
+    # Turn by the guest time that actually passed, in steps of at most 20 ms.
+    # A fixed angle per loop pass turned the platter less on a slower host:
+    # each pass takes more than its 30 ms of guest time, and Jog caps a
+    # pump at 50 ms, so the effect depth fell short of what the test expects.
+    now = deck.vnow()
+    end, last = now + secs, now
+    while now < end:
         deck.vsleep(0.03)
+        now = min(deck.vnow(), end)
+        while last < now:
+            step = min(0.02, now - last)
+            last += step
+            jog.turn(degrees_s * step, last)
     jog.touch(False)
     jog.release(deck.vnow())
 
@@ -434,6 +443,9 @@ def test_jog_effects(deck, vinyl, key, select, name, lamp, fx_bit):
     if bool(deck.rd(EFFECT_SET_VINYL)) != vinyl:
         deck.press(VINYL)
     assert bool(deck.rd(EFFECT_SET_VINYL)) == vinyl
+    # The platter only arms JET/WAH while a track plays (FUN_3101ca88 refuses
+    # transport states 0 and 1), and earlier tests can leave it stopped.
+    deck.mid_track()
     n0 = len(deck.shi_cmds())
     deck.press(key, settle=0.3)
     assert deck.rd(EFFECT_ACTIVE) == 1 and deck.rd(EFFECT_SELECT) == select
@@ -585,11 +597,14 @@ def test_cue(deck):
     ts = deck.times(1.5)
     assert max(ts) - min(ts) < 0.05 and abs(ts[-1] - cue) < 0.1, (cue, ts)
     assert deck.last()[105] & 0x08                        # CUE lamp lit
-    deck.send("0x0e:64:2500:or")                          # hold: preview plays
+    # Hold CUE for 4 s: the preview plays. The hold is well past the sample
+    # window, because vsleep overshoots by a few hundred ms of guest time on a
+    # busy host and a 2.5 s hold could end before the window did.
+    deck.send("0x0e:64:4000:or")
     deck.vsleep(1.8)
     ts = deck.times(0.5)
     assert cue - ts[-1] > 1.2, (cue, ts)
-    deck.vsleep(1.5)                                      # released: back at the cue
+    deck.vsleep(3.0)                                      # released: back at the cue
     ts = deck.times(1.5)
     assert max(ts) - min(ts) < 0.05 and abs(ts[-1] - cue) < 0.1, (cue, ts)
 
