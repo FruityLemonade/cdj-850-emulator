@@ -1758,6 +1758,11 @@
           "text": "Pack the runtime SHI command as two big-endian 24-bit words. Word 0 has bit 23 set, bit 15 HOLD and bit 10 reverse. Word 1 holds the speed (0x080000 = 1x), with bit 22 selecting Master Tempo. Word 0 bits 15:0 come from the u16 dsp_shi_word0_flags (0x0CE6C938), except while the mode byte 0x0C7F66C8 is 2 (0x0C005D60): then word 0 carries 0x8000 and word 1 the speed from 0x0C7F6764, so effect bits set in the flags don't reach the DSP in that mode. Called with jsr/n at 0x0C014E0A and 0x0C01589C, so the mov #6,r6 after each runs on return, not as an argument. [static] Mode 2 is USB audio (PC mode), see 0x0C006494."
         },
         {
+          "address": "0c005d74",
+          "type": "EOL",
+          "text": "Mode 1 (0x0C7F66C8 != 2): word 1 = dsp_target_speed (r13) and word 0 = dsp_shi_word0_flags (r14) are read here, once, at the start. mods/jog_fx ROLL clears word-1 bit 22 (Master Tempo) with IRQs masked just before the call and puts it back afterwards unless the playertask rewrote the word, as the CDJ-400 packer clears it for ROLL (0x3106AD8C). [static + emu]"
+        },
+        {
           "address": "0c005eee",
           "type": "PRE",
           "text": "Word 0 bits 15:0 come from dsp_shi_word0_flags (0x0CE6C938) with bit 13 cleared. The DSP jog-effect fields (bits 12:8 and 7:0, laid out as in the CDJ-400's 0x311188B0) therefore pass through unchanged. Only bit 15 (HOLD) and bit 10 (reverse) have known writers (player_compute_dsp_speed_and_hold). Bit 14 also passes, so a mod can produce TRANS: 0x0800 while it is on, plus 0x4000 during each muted half-slice. The CDJ-400 times this from a 48 ms clock; on the CDJ-850 time it from the play position against the beat grid (docs/cdj400.md, TRANS on the CDJ-850)."
