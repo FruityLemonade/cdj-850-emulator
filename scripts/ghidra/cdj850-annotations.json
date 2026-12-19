@@ -1723,7 +1723,7 @@
         {
           "address": "0c005d54",
           "type": "PLATE",
-          "text": "Pack the runtime SHI command as two big-endian 24-bit words. Word 0 has bit 23 set, bit 15 HOLD and bit 10 reverse. Word 1 holds the speed (0x080000 = 1x), with bit 22 selecting Master Tempo."
+          "text": "Pack the runtime SHI command as two big-endian 24-bit words. Word 0 has bit 23 set, bit 15 HOLD and bit 10 reverse. Word 1 holds the speed (0x080000 = 1x), with bit 22 selecting Master Tempo. Word 0 bits 15:0 come from the u16 dsp_shi_word0_flags (0x0CE6C938), except while the mode byte 0x0C7F66C8 is 2 (0x0C005D60): then word 0 carries 0x8000 and word 1 the speed from 0x0C7F6764, so effect bits set in the flags don't reach the DSP in that mode. Called with jsr/n at 0x0C014E0A and 0x0C01589C, so the mov #6,r6 after each runs on return, not as an argument. [static]"
         },
         {
           "address": "0c005eee",
