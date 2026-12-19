@@ -279,6 +279,22 @@ bool cdj850_dmac_has_pending(uint8_t dmars)
     return false;
 }
 
+uint32_t cdj850_dmac_pending_units(uint8_t dmars)
+{
+    Cdj850Dmac *s = cdj850_dmac;
+    unsigned ch;
+
+    if (!s) {
+        return 0;
+    }
+    for (ch = 0; ch < CDJ850_DMAC_CHANS; ch++) {
+        if (dmac_armed(s, ch) && dmac_dmars(s, ch) == dmars) {
+            return rd32(s, 0x10 * ch + 8);
+        }
+    }
+    return 0;
+}
+
 static uint64_t cdj850_dmac_read(void *opaque, hwaddr off, unsigned size)
 {
     Cdj850Dmac *s = opaque;

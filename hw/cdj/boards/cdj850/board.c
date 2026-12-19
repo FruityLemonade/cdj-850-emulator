@@ -481,6 +481,12 @@ static void cdj850_dsp_notify_rx(void *opaque)
     cdj850_ssi_notify_rx_space();
 }
 
+static void cdj850_dsp_rx_sync(void *opaque)
+{
+    (void)opaque;
+    cdj850_ssi_sync();
+}
+
 static bool cdj850_dsp_trace(void *opaque)
 {
     (void)opaque;
@@ -502,6 +508,7 @@ static const Dsp56300BoardOps cdj850_dsp_ops = {
     .set_dspdreq = cdj850_dsp_set_dreq,
     .get_dspdreq = cdj850_dsp_get_dreq,
     .notify_rx_space = cdj850_dsp_notify_rx,
+    .rx_sync = cdj850_dsp_rx_sync,
     .trace_enabled = cdj850_dsp_trace,
     .vms = cdj850_dsp_vms,
 };

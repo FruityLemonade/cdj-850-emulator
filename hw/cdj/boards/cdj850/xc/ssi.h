@@ -8,4 +8,7 @@ void cdj850_ssi_init(MemoryRegion *sysmem, SuperHCPU *cpu);
 bool cdj850_ssi_tx_dma_request(unsigned ch);
 void cdj850_ssi_kick(void);
 void cdj850_ssi_notify_rx_space(void);
+/* Under -icount: shift every serial slot up to the current virtual time
+ * (the DSP calls this before each burst, Dsp56300BoardOps.rx_sync). */
+void cdj850_ssi_sync(void);
 #endif

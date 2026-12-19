@@ -260,37 +260,134 @@ void cdj850_ssi_notify_rx_space(void)
     }
 }
 
+/* DMA units still to move for both transmitters (block in flight). */
+static uint32_t cdj850_ssi_dma_left(void)
+{
+    return cdj850_dmac_pending_units(CDJ850_DMARS_SSI0_TX) +
+           cdj850_dmac_pending_units(CDJ850_DMARS_SSI1_TX);
+}
+
+/*
+ * Slots until the DMAC moves the last unit of the block in flight (DMATCR
+ * reaches 0: DEI1/DEI2, and the block's last sample is in the shifter), or
+ * 0 when no block is in flight. A 32-bit SSITDR write is two slots with
+ * DWL = 16 bits. Approximate while the first unit waits for the DMAC timer;
+ * the tick then just comes again.
+ */
+static uint32_t cdj850_ssi_slots_to_te(Cdj850Ssi *s)
+{
+    uint32_t most = 0;
+    unsigned ch;
+
+    for (ch = 0; ch < 2; ch++) {
+        uint32_t cr = ldl_be_p(s->reg + (ch ? CDJ850_SSI_CR1 : 0));
+        uint32_t tcr = cdj850_dmac_pending_units(ch ? CDJ850_DMARS_SSI1_TX
+                                                    : CDJ850_DMARS_SSI0_TX);
+        uint32_t per = CDJ850_SSICR_DWL(cr) == CDJ850_SSI_DWL_16 ? 2 : 1;
+        uint32_t n;
+
+        if (!cdj850_ssi_ch_enabled(s, ch) || !tcr) {
+            continue;
+        }
+        n = per * (tcr - 1) + (s->tx_full[ch] ? per - s->tx_half[ch] : 1);
+        most = MAX(most, n);
+    }
+    return most;
+}
+
+/*
+ * Under -icount: shift the slots elapsed since last_ns. When that completes
+ * a block, the DSP is told (dsp56300_chase()), so it takes the block and
+ * raises its next DSPDREQ within a frame or two instead of at its next
+ * 500 us burst.
+ */
+static bool cdj850_ssi_advance(Cdj850Ssi *s, int64_t now)
+{
+    uint64_t acc = (uint64_t)(now > s->last_ns ? now - s->last_ns : 0) *
+                       CDJ850_SSI_RATE + s->clock_remainder;
+    uint64_t slots = acc / 1000000000ULL;
+    uint32_t left = cdj850_ssi_dma_left();
+    bool running = true;
+
+    s->in_tick = true;
+    s->clock_remainder = acc % 1000000000ULL;
+    s->last_ns = now;
+    if (slots > CDJ850_SSI_MAX_SLOTS) {
+        slots = CDJ850_SSI_MAX_SLOTS;
+    }
+    for (uint64_t i = 0; i < slots && running; i++) {
+        running = cdj850_ssi_slot(s);
+    }
+    if (!slots) {
+        running = (ldl_be_p(s->reg) | ldl_be_p(s->reg + CDJ850_SSI_CR1)) &
+                  CDJ850_SSICR_EN;
+    }
+    s->in_tick = false;
+    if (left && !cdj850_ssi_dma_left()) {
+        if (cdj850_trace()) {
+            info_report("cdj850: ssi block done at %" PRId64 " us",
+                        now / 1000);
+        }
+        dsp56300_chase();
+    }
+    return running;
+}
+
+/*
+ * The next tick: the nominal 250 us, or sooner when a block in flight
+ * completes before that, so DEI1/DEI2 and the DSP see the block's end at
+ * its slot rather than up to a tick later.
+ */
+static void cdj850_ssi_rearm(Cdj850Ssi *s, int64_t now)
+{
+    int64_t delay = CDJ850_SSI_TICK_NS;
+    uint32_t n = cdj850_ssi_slots_to_te(s);
+
+    if (n) {
+        uint64_t need = (uint64_t)n * 1000000000ULL - s->clock_remainder;
+        uint64_t dt = (need + CDJ850_SSI_RATE - 1) / CDJ850_SSI_RATE;
+
+        if (dt < (uint64_t)delay) {
+            delay = dt ? (int64_t)dt : 1;
+        }
+    }
+    timer_mod(s->tx_timer, now + delay);
+}
+
+void cdj850_ssi_sync(void)
+{
+    Cdj850Ssi *s = cdj850_ssi;
+    int64_t now;
+
+    if (!s || s->in_tick || !icount_enabled() ||
+        !timer_pending(s->tx_timer)) {
+        return;
+    }
+    now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+    if (now <= s->last_ns) {
+        return;
+    }
+    if (cdj850_ssi_advance(s, now)) {
+        cdj850_ssi_rearm(s, now);
+    } else {
+        timer_del(s->tx_timer);
+    }
+}
+
 static void cdj850_ssi_tx_tick(void *opaque)
 {
     Cdj850Ssi *s = opaque;
     int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
-    bool running = true;
 
     if (icount_enabled()) {
-        uint64_t acc = (uint64_t)(now > s->last_ns ? now - s->last_ns : 0) *
-                           CDJ850_SSI_RATE + s->clock_remainder;
-        uint64_t slots = acc / 1000000000ULL;
-
-        s->in_tick = true;
-        s->clock_remainder = acc % 1000000000ULL;
-        s->last_ns = now;
-        if (slots > CDJ850_SSI_MAX_SLOTS) {
-            slots = CDJ850_SSI_MAX_SLOTS;
+        if (cdj850_ssi_advance(s, now)) {
+            cdj850_ssi_rearm(s, now);
         }
-        for (uint64_t i = 0; i < slots && running; i++) {
-            running = cdj850_ssi_slot(s);
-        }
-        if (!slots) {
-            running = (ldl_be_p(s->reg) | ldl_be_p(s->reg + CDJ850_SSI_CR1)) &
-                      CDJ850_SSICR_EN;
-        }
-        s->in_tick = false;
-    } else {
-        cdj850_ssi_drain_non_icount(s);
-        running = (ldl_be_p(s->reg) | ldl_be_p(s->reg + CDJ850_SSI_CR1)) &
-                  CDJ850_SSICR_EN;
+        return;
     }
-    if (running) {
+    cdj850_ssi_drain_non_icount(s);
+    if ((ldl_be_p(s->reg) | ldl_be_p(s->reg + CDJ850_SSI_CR1)) &
+        CDJ850_SSICR_EN) {
         timer_mod(s->tx_timer, now + CDJ850_SSI_TICK_NS);
     }
 }

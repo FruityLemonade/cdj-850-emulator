@@ -27,6 +27,10 @@ typedef struct Dsp56300BoardOps {
     void (*set_dspdreq)(void *opaque, bool level);
     bool (*get_dspdreq)(void *opaque);
     void (*notify_rx_space)(void *opaque);
+    /* Under -icount: bring the serial input up to the current virtual time
+     * before a DSP burst runs, so the burst sees every word of its slots
+     * (CDJ-850 SSI, cdj850_ssi_sync()). NULL = nothing to sync. */
+    void (*rx_sync)(void *opaque);
     bool (*is_play_held)(void *opaque);
     bool (*trace_enabled)(void *opaque);
     uint64_t (*vms)(void *opaque);
@@ -44,5 +48,8 @@ void dsp56300_esai_rx_push_pair(bool has0, uint32_t w0, bool has1, uint32_t w1);
 void dsp56300_esai_rx_push_quad(uint8_t mask, uint32_t w0, uint32_t w1,
                                 uint32_t w2, uint32_t w3);
 unsigned dsp56300_esai_rx_count(unsigned ch);
+/* Under -icount: an input block has just been delivered; run the next few
+ * bursts early so the DSP's next DSPDREQ edge reaches MAIN promptly. */
+void dsp56300_chase(void);
 
 #endif

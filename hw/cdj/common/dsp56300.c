@@ -264,6 +264,7 @@ struct Dsp56300 {
     uint32_t audio_tick;
     int64_t audio_last_ns;      /* virtual time frames were counted up to */
     uint64_t audio_frac;        /* frame fraction, in ns * 44100 units */
+    uint8_t chase;              /* early bursts left after an input block */
     int64_t debug_next_ns;      /* next CDJ850_DSP_DEBUG status line */
     int16_t left_sample;
     bool have_left;
@@ -479,6 +480,9 @@ static void update_pedr_dspdreq(Dsp56300 *d)
             d->dspdreq_pin = lvl;
             /* Let MAIN observe the GPIO edge before another interpreter burst. */
             d->yield_requested = true;
+            if (!lvl) {
+                d->chase = 0;       /* the request is out: back to 500 us */
+            }
 #ifndef DSP_TEST_COMMON
             if (d->threaded && !bql_locked()) {
                 qemu_mutex_lock(&d->irq_lock);
@@ -3530,7 +3534,9 @@ static void dsp_fire_irq(Dsp56300 *d, uint32_t vec)
  *   With 1 ms bursts (88 slots) a block always spanned two bursts, so the
  *   DSP got exactly 500 blocks/s = 42000 frames/s and underran; 0.5 ms
  *   bursts complete a request in about 1.5 ms, inside the 1.9 ms a block
- *   lasts.
+ *   lasts at 1x. Under -icount the CDJ-850 also syncs the SSI at each
+ *   burst and chases the next request after a block (below), which brings
+ *   a request down to about 1.1 ms, as ROLL needs.
  */
 /*
  * The ESAI frame clock. At normal tempo MAIN sends speed word $080000, with
@@ -3541,6 +3547,28 @@ static void dsp_fire_irq(Dsp56300 *d, uint32_t vec)
  */
 #define DSP_AUDIO_RATE     44100u
 #define DSP_AUDIO_TICK_NS  500000
+/*
+ * Under -icount the burst length used to set the CDJ-850's block rate. A
+ * DSP burst covers the 500 us before it, so a DSPDREQ edge reached MAIN at
+ * the end of the burst it was raised in, and the words of a block were
+ * only consumed at the burst after the SSI shifted them. A block cycle
+ * (DSPDREQ -> IRQ7 -> DMA -> 90 serial words -> the DSP's next request)
+ * took three bursts, 1.5 ms instead of about 1.1 ms: 666 blocks/s, so the
+ * DSP could never read its input faster than about 1.27x (ROLL starved
+ * from depth 0x18). Two changes keep a cycle near the hardware's:
+ * - each burst first syncs the serial input up to now (ops.rx_sync), so the
+ *   DSP pops every word of its own slots, in slot order;
+ * - when the SSI completes a block (DMATCR reaches 0, which is when the
+ *   last sample is shifted), dsp56300_chase() runs the next bursts after
+ *   1, 1, 2, 4 and 8 frames, until the DSP drops DSPDREQ. With the room for
+ *   another block (any rate above 1x) the DSP asks within a frame or two.
+ * At 1x the DSP asks later, when its ring has room; the chase then only
+ * adds five short bursts per block, and every burst stays clock-based, so
+ * the DSP's timing is unchanged.
+ */
+static const uint8_t dsp_chase_frames[] = { 1, 1, 2, 4, 8 };
+#define DSP_CHASE_STEPS (sizeof(dsp_chase_frames) / sizeof(dsp_chase_frames[0]))
+#define DSP_CHASE_NS(i) ((int64_t)dsp_chase_frames[i] * 1000000000LL / DSP_AUDIO_RATE)
 #define DSP_AUDIO_MAX      4410u        /* catch-up cap after a stall */
 #define DSP_WORKER_CHUNK   22u          /* ~500 us per lock acquisition */
 
@@ -3757,13 +3785,34 @@ static void dsp_audio_tick(void *opaque)
     d->audio_tick++;
 
     if (d->boot_state == BOOT_RUN && !d->halted) {
+        if (d->ops.rx_sync) {
+            d->ops.rx_sync(d->ops.opaque);
+        }
         for (i = 0; i < frames * 2; i++) {
             dsp_run_slot(d);
         }
         dsp_debug_tick(d, now);
     }
 
-    timer_mod(d->audio_timer, now + DSP_AUDIO_TICK_NS);
+    if (d->chase) {
+        unsigned step = DSP_CHASE_STEPS - d->chase--;
+
+        timer_mod(d->audio_timer, now + DSP_CHASE_NS(step));
+    } else {
+        timer_mod(d->audio_timer, now + DSP_AUDIO_TICK_NS);
+    }
+}
+
+void dsp56300_chase(void)
+{
+    Dsp56300 *d = dsp;
+
+    if (!d || !d->audio_timer || d->boot_state != BOOT_RUN || d->halted) {
+        return;
+    }
+    d->chase = DSP_CHASE_STEPS - 1;
+    timer_mod(d->audio_timer,
+              qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + DSP_CHASE_NS(0));
 }
 
 #ifndef DSP_TEST_COMMON
@@ -3979,6 +4028,7 @@ static void dsp56300_reset(void *opaque)
     d->audio_tick = 0;
     d->audio_last_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
     d->audio_frac = 0;
+    d->chase = 0;
     d->debug_next_ns = 0;
     d->left_sample = 0;
     d->have_left = false;
