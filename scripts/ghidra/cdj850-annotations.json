@@ -3510,12 +3510,12 @@
         {
           "address": "0c014e08",
           "type": "PRE",
-          "text": "Loads pool 0x0C014EDC (dsp_build_runtime_shi_command), read only here, then calls ssu0_dsp_exchange: the runtime SHI command of the forward path (FUN_0C014A54, mode byte 0x0C7F66C8 == 1). DjControlTask runs this on every wake of its event-flag-2 wait, whose timeout audio_task_wait_ticks (0x0C7F6638) is set to 3 or 10. A word-0 bit set in dsp_shi_word0_flags therefore reaches the DSP within about 3 to 10 ms, assuming a 1 ms kernel tick (not measured). A TRANS mod can redirect this pool word to a wrapper that sets bits 11 and 14 from the play position, then calls 0x0C005D54."
+          "text": "Loads pool 0x0C014EDC (dsp_build_runtime_shi_command), read only here, then calls ssu0_dsp_exchange: the runtime SHI command of the forward path (FUN_0C014A54, mode byte 0x0C7F66C8 == 1). DjControlTask runs this on every wake of its event-flag-2 wait, whose timeout audio_task_wait_ticks (0x0C7F6638) is set to 3 or 10. Measured during USB playback: every 9.3 ms on average (290 sends in 2690 ms of the 1 ms tick) [emulator]. The jsr/n sets no argument. Inside the boot-critical closure; mods/jog_fx redirects the word (a gated boot pool) to jog_fx_shi_send, which sets the TRANS bits 11 and 14 from the play position, then calls 0x0C005D54."
         },
         {
           "address": "0c01589a",
           "type": "PRE",
-          "text": "Loads pool 0x0C0159BC (dsp_build_runtime_shi_command), read only here: the runtime SHI send at the end of FUN_0C01550C, DjControlTask's path when 0x0C7F66C8 == 2. A TRANS mod must cover this pool word as well as 0x0C014EDC."
+          "text": "Loads pool 0x0C0159BC (dsp_build_runtime_shi_command), read only here: the runtime SHI send at the end of FUN_0C01550C, DjControlTask's path when 0x0C7F66C8 == 2 (USB audio, PC mode). In that mode the builder sends word 0 = 0x8000 and ignores the flags, so the jog effects (mods/jog_fx) leave this word stock."
         },
         {
           "address": "0c014fea",
