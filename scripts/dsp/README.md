@@ -34,3 +34,7 @@ stored here.
   `FX_GATE_MS=<ms>` toggles word-0 bit 14 every `<ms>` (the CDJ-400 TRANS gate:
   use word 0 `0800`, top `d2`, 48 ms). `FX_CMD_SLOTS=<n>` sends the command every
   `<n>` slots instead of 512, for finer timing.
+  `FX_GATE_BEAT_MS=<ms>` with `FX_GATE_DIV=<n>` locks the gate to the fed
+  position instead: n slices per beat, the second half of each muted, beat 0 at
+  source sample 0 (with `FX_SRC=1` the kicks fall every 500 ms). `FX_GATE_LOG=1`
+  prints each toggle with the output and fed sample counts.

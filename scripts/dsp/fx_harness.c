@@ -3,8 +3,9 @@
  * usage: fx <seg1> <seg2> <seg3> <seg4> <word0_lo16_hex> <top8_hex> <secs> <out.raw> [850]
  * Segments are raw SHI boot frames (BE header + BE words).
  * Input: 1 kHz sine (or FX_SRC=1 beat), fed like the CDJ-400 FPGA or, with 850,
- * like CDJ-850 MAIN. FX_GATE_MS toggles word-0 bit 14 (TRANS gate), FX_CMD_SLOTS
- * sets the command interval. See README.md. */
+ * like CDJ-850 MAIN. FX_GATE_MS toggles word-0 bit 14 (TRANS gate) on a free
+ * clock; FX_GATE_BEAT_MS + FX_GATE_DIV lock it to the fed position (beat grid
+ * with beat 0 at sample 0); FX_CMD_SLOTS sets the command interval. See README.md. */
 #include "dsp56300.c"   /* hw/cdj/common, via -I */
 #include <math.h>
 static int src_beat; static unsigned long src_n;
@@ -82,6 +83,9 @@ int main(int argc, char **argv)
     src_beat = getenv("FX_SRC") != NULL;
     const char *ge = getenv("FX_GATE_MS"), *ce = getenv("FX_CMD_SLOTS");
     double gate_ms = ge ? atof(ge) : 0;
+    const char *be = getenv("FX_GATE_BEAT_MS"), *de = getenv("FX_GATE_DIV");
+    double beat_ms = be ? atof(be) : 0, gate_div = de ? atof(de) : 1;
+    if (gate_div <= 0) gate_div = 1;
     unsigned long cmd_every = ce ? strtoul(ce, 0, 0) : 512;
     if (!cmd_every) cmd_every = 512;
     int m850 = argc > 9 && !strcmp(argv[9], "850");
@@ -97,9 +101,16 @@ int main(int argc, char **argv)
     for (unsigned long slot = 0; slot < total; slot++) {
         if ((slot % cmd_every) == 0) {
             uint32_t l2 = lo;
-            if (gate_ms > 0) {   /* TRANS: toggle word-0 bit 14 every gate_ms (CDJ-400 0x3101c800) */
+            if (beat_ms > 0) {   /* beat-locked TRANS: gate from the feeder position */
+                double tsrc = fed / 44.1, per = beat_ms / gate_div, gph = fmod(tsrc, per);
+                l2 = (lo & ~0x4000u) | (gph >= per / 2 ? 0x4000u : 0);
+            } else if (gate_ms > 0) {   /* TRANS: toggle word-0 bit 14 every gate_ms (CDJ-400 0x3101c800) */
                 double t = slot / 88.2;   /* ms */
                 l2 = (lo & ~0x4000u) | ((((unsigned long)(t / gate_ms)) & 1) ? 0x4000u : 0);
+                static uint32_t prev_l2 = ~0u;
+                if (getenv("FX_GATE_LOG") && l2 != prev_l2)
+                    fprintf(stderr, "gate %s at out=%lu fed=%lu\n", (l2 & 0x4000u) ? "mute" : "open", nout, fed);
+                prev_l2 = l2;
             }
             if (getenv("FX_RAMP")) {   /* depth 0 -> ff -> 0, effect on after 1 s */
                 double t = slot / 88200.0, T = secs - 1.0;

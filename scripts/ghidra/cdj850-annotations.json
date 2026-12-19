@@ -208,7 +208,7 @@
         {
           "address": "P:000146",
           "type": "PRE",
-          "text": "Jog-effect fields of SHI word 0, parsed by the same code as CDJ-400 seg 4 (P:$12B there): bits 9:8 select the effect (1 JET, 2 WAH, 3 ROLL), bit 11 with effect 1 gives BUBBLE, bit 12 is the sign and bits 7:0 the depth. The new fields are compared with Y:$22 and stored there. CDJ-850 MAIN has no known writer of these bits. [emu: DSP core run standalone; with these bits set, JET, WAH and BUBBLE output matches the CDJ-400 program sample for sample] Bit 14 with bit 11 mutes the output whatever bits 9:8 and the depth are; this is the CDJ-400 TRANS gate, which MAIN toggles every 48 ms (CDJ-400 0x3101c88e). [emu: standalone harness, 0x4800 gives silence and 0x0800 or 0x4000 alone leave the level unchanged; toggling bit 14 at 48 ms gives hard 48 ms on/off gating with about 1 ms edges]"
+          "text": "Jog-effect fields of SHI word 0, parsed by the same code as CDJ-400 seg 4 (P:$12B there): bits 9:8 select the effect (1 JET, 2 WAH, 3 ROLL), bit 11 with effect 1 gives BUBBLE, bit 12 is the sign and bits 7:0 the depth. The new fields are compared with Y:$22 and stored there. CDJ-850 MAIN has no known writer of these bits. [emu: DSP core run standalone; with these bits set, JET, WAH and BUBBLE output matches the CDJ-400 program sample for sample] Bit 14 with bit 11 mutes the output whatever bits 9:8 and the depth are; this is the CDJ-400 TRANS gate, which MAIN toggles every 48 ms (CDJ-400 0x3101c88e). [emu: standalone harness, 0x4800 gives silence and 0x0800 or 0x4000 alone leave the level unchanged; toggling bit 14 at 48 ms gives hard 48 ms on/off gating with about 1 ms edges] The mute acts on the samples entering the DSP: in the harness, output went silent 46 ms (the DSP pipeline) after the command, on the audio the feeder had sent about 5 ms (2 to 3 blocks) before it."
         },
         {
           "address": "P:000197",
@@ -1715,7 +1715,7 @@
         {
           "address": "0c005eee",
           "type": "PRE",
-          "text": "Word 0 bits 15:0 come from dsp_shi_word0_flags (0x0CE6C938) with bit 13 cleared. The DSP jog-effect fields (bits 12:8 and 7:0, laid out as in the CDJ-400's 0x311188B0) therefore pass through unchanged. Only bit 15 (HOLD) and bit 10 (reverse) have known writers (player_compute_dsp_speed_and_hold). Bit 14 also passes, so a mod can produce CDJ-400 TRANS by writing 0x0800 and toggling 0x4000 every 48 ms."
+          "text": "Word 0 bits 15:0 come from dsp_shi_word0_flags (0x0CE6C938) with bit 13 cleared. The DSP jog-effect fields (bits 12:8 and 7:0, laid out as in the CDJ-400's 0x311188B0) therefore pass through unchanged. Only bit 15 (HOLD) and bit 10 (reverse) have known writers (player_compute_dsp_speed_and_hold). Bit 14 also passes, so a mod can produce TRANS: 0x0800 while it is on, plus 0x4000 during each muted half-slice. The CDJ-400 times this from a 48 ms clock; on the CDJ-850 time it from the play position against the beat grid (docs/cdj400.md, TRANS on the CDJ-850)."
         },
         {
           "address": "0c00851e",
@@ -3396,6 +3396,21 @@
           "address": "0c0f534c",
           "type": "EOL",
           "text": "CALL prefill FUN_0C008C8A(4, .., 400, 120, ..) through pool 0x0C0F54D8; in a stock trace only MEMORY CALL sends it. mods: c850_ring_request (hot_cues, fast_prefill: 180) [emu]."
+        },
+        {
+          "address": "0c014e08",
+          "type": "PRE",
+          "text": "Loads pool 0x0C014EDC (dsp_build_runtime_shi_command), read only here, then calls ssu0_dsp_exchange: the runtime SHI command of the forward path (FUN_0C014A54, mode byte 0x0C7F66C8 == 1). DjControlTask runs this on every wake of its event-flag-2 wait, whose timeout audio_task_wait_ticks (0x0C7F6638) is set to 3 or 10. A word-0 bit set in dsp_shi_word0_flags therefore reaches the DSP within about 3 to 10 ms, assuming a 1 ms kernel tick (not measured). A TRANS mod can redirect this pool word to a wrapper that sets bits 11 and 14 from the play position, then calls 0x0C005D54."
+        },
+        {
+          "address": "0c01589a",
+          "type": "PRE",
+          "text": "Loads pool 0x0C0159BC (dsp_build_runtime_shi_command), read only here: the runtime SHI send at the end of FUN_0C01550C, DjControlTask's path when 0x0C7F66C8 == 2. A TRANS mod must cover this pool word as well as 0x0C014EDC."
+        },
+        {
+          "address": "0c014fea",
+          "type": "PRE",
+          "text": "DjControlTask waits on event flag 2 (pattern 0x4F) with timeout audio_task_wait_ticks (0x0C7F6638; 3 or 10 are written at 0x0C006572, 0x0C00667A, 0x0C009B56, 0x0C0129EA, 0x0C012F0A and 0x0C0131EC). On a wake or a timeout it runs FUN_0C014A54 (mode 1) or FUN_0C01550C (mode 2), and both end with a runtime SHI send."
         }
       ],
       "labels": [
@@ -4438,6 +4453,10 @@
         {
           "address": "0c155afc",
           "name": "irq7_isr_descriptor"
+        },
+        {
+          "address": "0c7f6638",
+          "name": "audio_task_wait_ticks"
         }
       ]
     }
