@@ -1152,6 +1152,14 @@
           "name": "panel_keys_to_internal_words"
         },
         {
+          "address": "0c0ed0b4",
+          "name": "jog_touch_on_update"
+        },
+        {
+          "address": "0c0ed10c",
+          "name": "jog_touch_off_update"
+        },
+        {
           "address": "0c0ed178",
           "name": "playertask"
         },
@@ -2713,6 +2721,11 @@
           "text": "Builds the held key words K0/K1/K2 (0x0CE6CA08..) from the accepted panel keys. Called only by the bsr at 0x0C0ED1FA in the playertask loop when the new-keys flag 0x0CE6D132 is set. Calls the key filter through pool 0x0C0ED038 (read at 0x0C0ECEFC) right after K0..K2 are built."
         },
         {
+          "address": "0c0eccc0",
+          "type": "PRE",
+          "text": "Jog touch: tests bit 5 of 0x0CE6C98C (RX1 btn_word0 0x2000, JOG_TOUCH) in the RX copy, before any jog-mode check. Set: bsr jog_touch_on_update (0x0C0ED0B4); clear: bsr jog_touch_off_update (0x0C0ED10C). Skipped while 0x0CE6D151 is nonzero."
+        },
+        {
           "address": "0c0ecf12",
           "type": "PRE",
           "text": "Copy the received SCIF1 0x01 fader position and center reference (wire bytes 5..8, big-endian) into 0x0CE6CA48 and 0x0CE6CA4A."
@@ -2721,6 +2734,16 @@
           "address": "0c0ed038",
           "type": "PRE",
           "text": "Pool word -> 0x0C0DD492, the key filter point, read only at 0x0C0ECEFC after K0..K2 are built. Mods hot_cues and quant_loops redirect it to the payload's c850_ui_keys chain."
+        },
+        {
+          "address": "0c0ed0b4",
+          "type": "PLATE",
+          "text": "Touch held. Returns if speed_substate (0x0CE6CA9D) is 0x43. If jog_mode_vinyl (0x0CE6D0DE) != 1 it stores jog_touched (0x0CE6D0F3) = 0 and returns (0x0C0ED104), so stock MAIN ignores touch in CDJ mode. In VINYL mode, after the state checks (0x0CE6D25D table, 0x0CE6D0EF, 0x0CE6D26A != 0x30), it sets jog_touched = 1 and vinyl_brake_flag (0x0CE6D0F2) = 1. [static] Whether the panel CPU sends the raw bit in CDJ mode is not known: the emulator panel is a model."
+        },
+        {
+          "address": "0c0ed10c",
+          "type": "PLATE",
+          "text": "Touch released: returns if speed_substate is 0x43, clears jog_touched (0x0CE6D0F3) and, in VINYL mode only, runs the release path. [static]"
         },
         {
           "address": "0c0ed178",
