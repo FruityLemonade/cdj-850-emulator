@@ -2270,7 +2270,7 @@
         {
           "address": "0c07715e",
           "type": "EOL",
-          "text": "Loads pool 0x0C07730C (isr_loop_out_reached): the forward path's loop-out test, once per block while a loop plays; pcm_read_ptr already names the next block. loop_roll and quant_loops redirect the word (service-gated) to the shared dispatcher c850_loop_out_isr: the roll's shadow count and landing, then quant_loops' block-precise loop wrap (84-sample blocks from the grid), then stock. [static + emu]"
+          "text": "Loads pool 0x0C07730C (isr_loop_out_reached): the forward path's loop-out test, once per block while a loop plays; pcm_read_ptr already names the next block. jog_fx, loop_roll and quant_loops redirect the word (service-gated) to the shared dispatcher c850_loop_out_isr: jog_fx's ROLL wrap (roll_len blocks from the touch) and its landing on the shadow, then loop_roll's shadow count and landing, then quant_loops' block-precise loop wrap (84-sample blocks from the grid), then stock. [static + emu]"
         },
         {
           "address": "0c077570",
@@ -2715,7 +2715,7 @@
         {
           "address": "0c0e570a",
           "type": "PLATE",
-          "text": "auto_beat_loop_set(beats 1/2/4/8): stores beats in 0x0C1E1088. With no loop active (0x0CE6D0ED == 0) sets D1C0 (0x0CE6D1C0) to the current frame, runs beat_loop_out_from_bpm and sends audio cmd 6 with the out frame. The other audio_send_cmd loads in it are the resize sends (flag 1)."
+          "text": "auto_beat_loop_set(beats 1/2/4/8): stores beats in 0x0C1E1088. With no loop active (0x0CE6D0ED == 0) sets D1C0 (0x0CE6D1C0) to the current frame, runs beat_loop_out_from_bpm and sends audio cmd 6 with the out frame. The other audio_send_cmd loads in it are the resize sends (flag 1). [emu] One BEAT 1 bit set in K1 (0x0CE6CA0A) from c850_ui_tick for a single tick, USB playing (state 3), starts the auto loop (state 4) within one playertask poll; one RELOOP bit in K0 the same way leaves it (state 3, 0x0CE6D0ED = 0). mods/jog_fx ROLL starts and ends its loop like this."
         },
         {
           "address": "0c0e5d08",
