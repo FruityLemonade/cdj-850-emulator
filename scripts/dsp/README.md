@@ -38,3 +38,7 @@ stored here.
   position instead: n slices per beat, the second half of each muted, beat 0 at
   source sample 0 (with `FX_SRC=1` the kicks fall every 500 ms). `FX_GATE_LOG=1`
   prints each toggle with the output and fed sample counts.
+  `FX_SRC=2` feeds white noise (for repeat and delay checks). `FX_LOOP_MS=<ms>`
+  replays the `<ms>` of source after 1 s forever, as CDJ-400 MAIN feeds a ROLL
+  loop. `FX_DUMP_Y=<addr>:<count>` (hex) prints Y memory after the run, for
+  example `b8:4`, the effect handler table.

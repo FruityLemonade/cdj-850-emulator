@@ -259,6 +259,11 @@
           "address": "P:000e3c",
           "type": "PRE",
           "text": "SHI-command reinitialization and ESAI RX enable path. The entry from P:$128 requires PF10 low, standby set, and command bits 3:2 both set."
+        },
+        {
+          "address": "P:00082b",
+          "type": "PRE",
+          "text": "Effect dispatch: bits 9:8 of the word-0 fields (Y:$22) index the handler table at Y:$B8 (written by the program at boot): 0 P:$7FD, 1 JET P:$CBB, 2 WAH P:$D4E, 3 ROLL P:$7FD. ROLL has no handler of its own; its depth acts through the transport code at P:$146..$1EE. CDJ-400 seg 4: the same dispatch at P:$7EB, table $7BD/$C7B/$D0E/$7BD. [emu: standalone harness, FX_DUMP_Y=b8:4. With word 0 = 0x0380 a 1 kHz input comes out as repeating sweeps from about 900 to 1900 Hz every 5.7 ms; with 0x0300 the output matches the input. Not checked against hardware.]"
         }
       ],
       "labels": [

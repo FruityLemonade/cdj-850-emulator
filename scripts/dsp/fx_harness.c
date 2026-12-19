@@ -9,8 +9,14 @@
 #include "dsp56300.c"   /* hw/cdj/common, via -I */
 #include <math.h>
 static int src_beat; static unsigned long src_n;
+static int src_noise;
 static int16_t src_next(double *ph)
 {
+    if (src_noise) {   /* FX_SRC=2: white noise, never repeats (measures repeat lengths) */
+        static uint32_t r = 1;
+        r = r * 1664525u + 1013904223u;
+        return (int16_t)((int32_t)(r >> 16) - 32768) / 2;
+    }
     if (!src_beat) { int16_t v = (int16_t)(16384 * sin(*ph)); *ph += 2 * M_PI * 1000.0 / 44100.0; return v; }
     double t = src_n / 44100.0, b = fmod(t, 0.5), e = fmod(t, 0.25);
     double kick = sin(2 * M_PI * (50 + 120 * exp(-b * 30)) * b) * exp(-b * 8);
@@ -21,6 +27,18 @@ static int16_t src_next(double *ph)
     src_n++;
     double v = 0.45 * kick + hat + 0.12 * saw;
     return (int16_t)(v * 26000);
+}
+
+/* FX_LOOP_MS=<ms>: from 1 s on, replay the <ms> of source that followed 1 s,
+ * as CDJ-400 MAIN does for ROLL from its roll buffer (0x31EE8140). */
+static int16_t *loop_buf; static unsigned long loop_len, loop_have, loop_pos, feed_n;
+static int16_t feed_next(double *ph)
+{
+    if (loop_len && feed_n++ >= 44100) {
+        if (loop_have < loop_len) { int16_t v = src_next(ph); loop_buf[loop_have++] = v; return v; }
+        int16_t v = loop_buf[loop_pos]; if (++loop_pos == loop_len) loop_pos = 0; return v;
+    }
+    return src_next(ph);
 }
 
 static FILE *out;
@@ -81,6 +99,8 @@ int main(int argc, char **argv)
     double secs = atof(argv[7]);
     out = fopen(argv[8], "wb");
     src_beat = getenv("FX_SRC") != NULL;
+    src_noise = src_beat && atoi(getenv("FX_SRC")) == 2;
+    if (getenv("FX_LOOP_MS")) { loop_len = (unsigned long)(atof(getenv("FX_LOOP_MS")) * 44.1); loop_buf = calloc(loop_len + 1, 2); }
     const char *ge = getenv("FX_GATE_MS"), *ce = getenv("FX_CMD_SLOTS");
     double gate_ms = ge ? atof(ge) : 0;
     const char *be = getenv("FX_GATE_BEAT_MS"), *de = getenv("FX_GATE_DIV");
@@ -124,7 +144,7 @@ int main(int argc, char **argv)
              * as 90 16-bit serial words (low half first): 0,0,0,HDR,84 samples,0,0 */
             static bool prev = true; static int pos = -1; static int16_t blk[84];
             if (pos < 0 && dreq_falls) { dreq_falls = 0;
-                for (int k = 0; k < 84; k++) { blk[k] = src_next(&ph); }
+                for (int k = 0; k < 84; k++) { blk[k] = feed_next(&ph); }
                 fed += 84; pos = 0;
             }
             prev = dreq;
@@ -142,7 +162,7 @@ int main(int argc, char **argv)
         if (!dreq && dsp56300_esai_rx_count(0) < 96 && fed < nout + 4096) {
             uint32_t w[4];
             for (int k = 0; k < 2; k++) {
-                int16_t v = src_next(&ph);
+                int16_t v = feed_next(&ph);
                 w[2 * k] = ((uint32_t)(uint16_t)v) << 8;
                 w[2 * k + 1] = ((uint32_t)(uint16_t)v) << 8;
                 fed++;
@@ -152,6 +172,12 @@ int main(int argc, char **argv)
         dsp_run_slot(dsp);
     }
     fprintf(stderr, "out frames=%lu fed=%lu last reply=%06x %06x pc=%06x\n", nout, fed, cmd_rx[0], cmd_rx[1], dsp->pc);
+    if (getenv("FX_DUMP_Y")) {   /* FX_DUMP_Y=addr:count (hex): Y memory after the run */
+        unsigned a = 0, c = 0;
+        sscanf(getenv("FX_DUMP_Y"), "%x:%x", &a, &c);
+        for (unsigned i = 0; i < c; i++)
+            fprintf(stderr, "Y:%04x %06x\n", a + i, dsp->y[a + i]);
+    }
     fclose(out);
     return 0;
 }
