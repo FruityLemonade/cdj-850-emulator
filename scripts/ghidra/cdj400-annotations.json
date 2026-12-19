@@ -1071,6 +1071,30 @@
         {
           "address": "31ee8140",
           "name": "roll_buffer"
+        },
+        {
+          "address": "31ed6408",
+          "name": "jog_fx_engaged_slot0"
+        },
+        {
+          "address": "31ed6409",
+          "name": "jog_fx_engaged_roll"
+        },
+        {
+          "address": "31ed640a",
+          "name": "jog_fx_engaged_slot1"
+        },
+        {
+          "address": "3111558f",
+          "name": "roll_touch_engaged"
+        },
+        {
+          "address": "3111560e",
+          "name": "jog_touch_flag_2"
+        },
+        {
+          "address": "311155e7",
+          "name": "vinyl_platter_held"
         }
       ],
       "comments": [
@@ -1403,6 +1427,16 @@
           "address": "3103f69e",
           "type": "PRE",
           "text": "ROLL depth: roll_depth 0x311156b2 += jog_delta 0x31115694, clamped to +-255, when effect_select == 2 and the source state is not 5. build_dsp_fx_word_67924 sends it as the low byte, with sign 0x1000."
+        },
+        {
+          "address": "3103f4f8",
+          "type": "PLATE",
+          "text": "CDJ-mode (Digital Jog Break) depth tick. Adds effect_jog_delta 0x31115694 to the slot's accumulator (JET 0x3111569e, WAH 0x311156a0, ROLL 0x311156b2, clamped to +-255) only while that slot is engaged: 0x31ed6408 JET (BUBBLE shares slot 0), 0x31ed640a WAH, 0x31ed6409 ROLL. Release path: when the delta is 0, effect_hold 0x311155ff is off and both touch flags 0x311155ef and 0x3111560e are 0, it clears the engaged flags; JET and WAH then decay towards 0 by 1.1134 per 1 ms tick (double 0x3ff1d07c84b5dcc6; the clock 0x31108ce4 -> 0x3110be18 reads the ThreadX tick 0x317bf630), about 230 ms from full, and ROLL clears (effect_params_reset_3f988). [CDJ-850 jog_fx copies this: cdj-850-mods mods/jog_fx]"
+        },
+        {
+          "address": "3101ca88",
+          "type": "PRE",
+          "text": "Jog touch handler. VINYL mode (effect_set_vinyl 0x311155ee == 1): sets vinyl_jog_touch 0x311155ef and 0x311155ea only; the jog does not count towards a depth, and FUN_31067a8c plays BUBBLE/WAH/TRANS at fixed depths while held. CDJ mode with effect_active 0x311155fa == 1: sets 0x311155ef and the slot's engaged flag (slot 0 -> 0x31ed6408, slot 1 -> 0x31ed640a; ROLL -> 0x3111558f), so a touch is what starts the jog depth in effect_jog_update_3f4f8."
         }
       ]
     }

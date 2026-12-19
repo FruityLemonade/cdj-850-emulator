@@ -18,6 +18,9 @@ cdj-850-mods/docs/cdj850-modding.md section 4b. It:
   * optionally talks to QEMU's gdbstub (`-gdb`) with a minimal RSP client for
     write/read watchpoints and breakpoints (`Gdb.watch`, `Gdb.cont`, `Gdb.regs`):
     there is no sh gdb on this machine, this is enough to find who writes a byte.
+    A watchpoint on a word written every few ms (e.g. 0x0CE6C938) can upset the guest
+    over a long run (keys stop taking effect, stop PCs that are not stores): trust the
+    hits from early in the run, and the reported PR, more than later ones.
 
 CLI examples:
   .venv/bin/python scripts/debug/cdj850_trace.py stick /tmp/x/export.img
@@ -119,6 +122,9 @@ class Gdb:
 
     def __init__(self, port):
         self.s = socket.create_connection(("127.0.0.1", port), timeout=30)
+        # Each stop takes several request/reply packets: without this, delayed ACKs made one
+        # watchpoint stop cost ~130 ms of wall time and starved a wall-clock-timed drive.
+        self.s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self.buf = b""
         self.s.sendall(b"+")
 

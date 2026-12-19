@@ -1765,7 +1765,7 @@
         {
           "address": "0c005eee",
           "type": "PRE",
-          "text": "Word 0 bits 15:0 come from dsp_shi_word0_flags (0x0CE6C938) with bit 13 cleared. The DSP jog-effect fields (bits 12:8 and 7:0, laid out as in the CDJ-400's 0x311188B0) therefore pass through unchanged. Only bit 15 (HOLD) and bit 10 (reverse) have known writers (player_compute_dsp_speed_and_hold). Bit 14 also passes, so a mod can produce TRANS: 0x0800 while it is on, plus 0x4000 during each muted half-slice. The CDJ-400 times this from a 48 ms clock; on the CDJ-850 time it from the play position against the beat grid (docs/cdj400.md, TRANS on the CDJ-850)."
+          "text": "Word 0 bits 15:0 come from dsp_shi_word0_flags (0x0CE6C938) with bit 13 cleared. The DSP jog-effect fields (bits 12:8 and 7:0, laid out as in the CDJ-400's 0x311188B0) therefore pass through unchanged. Only bit 15 (HOLD) and bit 10 (reverse) have known writers (player_compute_dsp_speed_and_hold). Bit 14 also passes, so a mod can produce TRANS: 0x0800 while it is on, plus 0x4000 during each muted half-slice. The CDJ-400 times this from a free 48 ms clock (37 ms while the held jog turns at >= 200 %), and cdj-850-mods jog_fx (jog_fx_shi_send on pool 0x0C014EDC) does the same while the platter is held or on HOLD (docs/cdj400.md, TRANS on the CDJ-850)."
         },
         {
           "address": "0c006494",
@@ -2601,6 +2601,11 @@
           "address": "0c0d59b8",
           "type": "PLATE",
           "text": "Compute the DSP target speed from the fader, range, jog bend and VINYL ramp state. Updates 0x0CE6C940 and the HOLD flag at 0x0CE6C938."
+        },
+        {
+          "address": "0c0d59ea",
+          "type": "PRE",
+          "text": "The only read of dsp_shi_word0_flags (0x0CE6C938) in this function: r1 keeps the value, and the up to ten stores through r12 on its branches (0x0C0D59F4, 0x0C0D59FC, 0x0C0D5AB2, 0x0C0D5B0C, 0x0C0D5B48, 0x0C0D5B56, 0x0C0D5D3A, 0x0C0D5D5C, 0x0C0D5DBC, 0x0C0D5E96) only OR or AND 0x8000 (HOLD) and 0x0400 (reverse) into it [static]. So stock never sets or clears the jog-effect bits, but a write by another task between this read and a store (cdj-850-mods jog_fx's TRANS gate from DjControlTask) is written back stale until jog_fx's next write; jog_fx sets the gate again right before each runtime SHI send, so the DSP never gets the stale value. A gdbstub write watchpoint (cdj850_trace.Gdb) over a jog_fx session saw only this function (and the boot zero-fill at 0x0C0B92BA) besides jog_fx, changing bit 15 only [emu]."
         },
         {
           "address": "0c0d60bc",
@@ -3526,6 +3531,16 @@
           "address": "0c014fea",
           "type": "PRE",
           "text": "DjControlTask waits on event flag 2 (pattern 0x4F) with timeout audio_task_wait_ticks (0x0C7F6638; 3 or 10 are written at 0x0C006572, 0x0C00667A, 0x0C009B56, 0x0C0129EA, 0x0C012F0A and 0x0C0131EC). On a wake or a timeout it runs FUN_0C014A54 (mode 1) or FUN_0C01550C (mode 2), and both end with a runtime SHI send."
+        },
+        {
+          "address": "0c062ff2",
+          "type": "PRE",
+          "text": "Calls display_pack_saved_cues through pool 0x0C063130 (read only here), the first call after display_stage_navigation_leds staged the BEAT LEDs (S[0x13] bits 0..3, 0x0C9D0AEB) and before panel_tx_build_status_pages copies the staging block: the override point for the beat-loop and RELOOP LEDs. The pool word is in the boot-critical closure; cdj-850-mods jog_fx_leds redirects it as a gated boot pool and rewrites the nibble in FX mode. [emu]"
+        },
+        {
+          "address": "0c063488",
+          "type": "PRE",
+          "text": "BEAT LED nibble: 0xF if beat_fraction_mode 0x0CE6D154 == 0, else 0; then ORs in auto_loop_beats 0x0C1E1088 and sets RELOOP (S[0x12] bit 0) when it is non-zero, and clears all of its bits while the blink is off: with 0x0CE6D156 set, below 125 and from 250 to 375 of the u16 timer 0x0CE6C9A0 (double blink), otherwise below 300 of 0x0CE6C9A4. So faking the two bytes can light all four or none plus blinking bits, never one steady LED. [static]"
         }
       ],
       "labels": [
@@ -4608,6 +4623,18 @@
         {
           "address": "0c7f6638",
           "name": "audio_task_wait_ticks"
+        },
+        {
+          "address": "0ce6d156",
+          "name": "beat_led_double_blink"
+        },
+        {
+          "address": "0ce6c9a0",
+          "name": "beat_led_blink_timer_a"
+        },
+        {
+          "address": "0ce6c9a4",
+          "name": "beat_led_blink_timer_b"
         }
       ]
     }
