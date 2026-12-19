@@ -498,6 +498,7 @@ static const Dsp56300BoardOps cdj850_dsp_ops = {
     .voice = "cdj850-dsp-esai0",
     .vmstate_name = "cdj850-dsp56300",
     .default_idle_pc = 0x000C4D,
+    .fx_slot_budget = 2048,     /* jog effects (mods); see dsp56300.c */
     .set_dspdreq = cdj850_dsp_set_dreq,
     .get_dspdreq = cdj850_dsp_get_dreq,
     .notify_rx_space = cdj850_dsp_notify_rx,

@@ -52,6 +52,7 @@ static const Dsp56300BoardOps cdj400_dsp_ops = {
     .vmstate_name = "cdj400-dsp56300",
     .default_idle_pc = 0x0c0d,
     .slot_budget = 384,
+    .fx_slot_budget = 2048,     /* jog effects; see dsp56300.c */
     .esai1_rx0_valid = true,
     .set_dspdreq = cdj400_dsp_set_dreq,
     .get_dspdreq = cdj400_dsp_get_dreq,

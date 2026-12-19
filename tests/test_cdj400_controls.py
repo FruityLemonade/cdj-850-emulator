@@ -78,6 +78,9 @@ SOURCE_USB = 0x311155E8
 LOOP_IN_SET = 0x311155F1
 TEMPO_RANGE_X = 0x3111569A      # 300 = 6 %, 200 = 10 %, 320 = 16 %
 TEMPO_WIDE = 0x31115614
+ROLL_STATE = 0x31118912      # 2 while the roll loop plays
+ROLL_LOOP_END = 0x31118AB4   # end of the quarter-beat loop in the roll buffer
+ROLL_BUFFER = 0x31EE8140
 RANGE_BADGE = {0x02: "6", 0x04: "10", 0x08: "16", 0x40: "WIDE"}   # tx[102]
 
 
@@ -408,10 +411,19 @@ def _jog(deck, degrees_s, secs, touch):
     jog = Jog(deck.send, **face["jog"]["counter"])
     if touch:                       # pumped by hand in guest time, no thread
         jog.touch(True)
-    end = deck.vnow() + secs
-    while (now := deck.vnow()) < end:
-        jog.turn(degrees_s * 0.03, now)
+    # Turn by the guest time that actually passed, in steps of at most 20 ms.
+    # A fixed angle per loop pass turned the platter less on a slower host:
+    # each pass takes more than its 30 ms of guest time, and Jog caps a
+    # pump at 50 ms, so the effect depth fell short of what the test expects.
+    now = deck.vnow()
+    end, last = now + secs, now
+    while now < end:
         deck.vsleep(0.03)
+        now = min(deck.vnow(), end)
+        while last < now:
+            step = min(0.02, now - last)
+            last += step
+            jog.turn(degrees_s * step, last)
     jog.touch(False)
     jog.release(deck.vnow())
 
@@ -431,6 +443,9 @@ def test_jog_effects(deck, vinyl, key, select, name, lamp, fx_bit):
     if bool(deck.rd(EFFECT_SET_VINYL)) != vinyl:
         deck.press(VINYL)
     assert bool(deck.rd(EFFECT_SET_VINYL)) == vinyl
+    # The platter only arms JET/WAH while a track plays (FUN_3101ca88 refuses
+    # transport states 0 and 1), and earlier tests can leave it stopped.
+    deck.mid_track()
     n0 = len(deck.shi_cmds())
     deck.press(key, settle=0.3)
     assert deck.rd(EFFECT_ACTIVE) == 1 and deck.rd(EFFECT_SELECT) == select
@@ -444,6 +459,39 @@ def test_jog_effects(deck, vinyl, key, select, name, lamp, fx_bit):
         mine = [w & 0xFF for w in words if w & 0x0300 == fx_bit]
         assert mine and max(mine) > 0x40, [hex(w) for w in words]
     deck.press(key)
+    assert deck.rd(EFFECT_ACTIVE) == 0
+
+
+def test_roll_plays_quarter_beat_loop(deck):
+    """CDJ-mode ROLL: touching the platter starts the MAIN roll
+    (roll_start_stop_3bda0 -> audio cmd 6). The audio task captures a
+    quarter beat into the roll buffer (roll_buffer_setup_6b508) and sets
+    roll_state 0x31118912 = 2. The FPGA is then fed from the loop, and the DSP
+    word carries ROLL (0x300) with the jog depth."""
+    if deck.rd(EFFECT_SET_VINYL):
+        deck.press(VINYL)
+    deck.mid_track()
+    n0 = len(deck.shi_cmds())
+    deck.press(ROLL, settle=0.3)
+    assert deck.rd(EFFECT_ACTIVE) == 1 and deck.rd(EFFECT_SELECT) == 2
+    sys.path.insert(0, str(ROOT / "app"))
+    from controls import Jog  # noqa: E402
+    face = json.loads((ROOT / "app/faces/cdj400/face.json").read_text())
+    jog = Jog(deck.send, **face["jog"]["counter"])
+    jog.touch(True)
+    states, end = set(), deck.vnow() + 1.5
+    while (now := deck.vnow()) < end:
+        jog.turn(300 * 0.03, now)
+        deck.vsleep(0.03)
+        states.add(deck.rd(ROLL_STATE))
+    jog.touch(False)
+    jog.release(deck.vnow())
+    end_ptr = deck.rd(ROLL_LOOP_END, "w")
+    assert 2 in states, states
+    assert ROLL_BUFFER < end_ptr <= ROLL_BUFFER + 75 * 2352, hex(end_ptr)
+    words = [int(c, 16) & 0xFFFF for c in deck.shi_cmds()[n0:]]
+    assert any(w & 0x0300 == 0x0300 and w & 0xFF for w in words), [hex(w) for w in words]
+    deck.press(ROLL)
     assert deck.rd(EFFECT_ACTIVE) == 0
 
 
@@ -549,11 +597,14 @@ def test_cue(deck):
     ts = deck.times(1.5)
     assert max(ts) - min(ts) < 0.05 and abs(ts[-1] - cue) < 0.1, (cue, ts)
     assert deck.last()[105] & 0x08                        # CUE lamp lit
-    deck.send("0x0e:64:2500:or")                          # hold: preview plays
+    # Hold CUE for 4 s: the preview plays. The hold is well past the sample
+    # window, because vsleep overshoots by a few hundred ms of guest time on a
+    # busy host and a 2.5 s hold could end before the window did.
+    deck.send("0x0e:64:4000:or")
     deck.vsleep(1.8)
     ts = deck.times(0.5)
     assert cue - ts[-1] > 1.2, (cue, ts)
-    deck.vsleep(1.5)                                      # released: back at the cue
+    deck.vsleep(3.0)                                      # released: back at the cue
     ts = deck.times(1.5)
     assert max(ts) - min(ts) < 0.05 and abs(ts[-1] - cue) < 0.1, (cue, ts)
 

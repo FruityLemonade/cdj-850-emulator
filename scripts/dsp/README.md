@@ -31,3 +31,23 @@ stored here.
   otherwise like the CDJ-400 FPGA. The source is a 1 kHz sine, or a beat with
   `FX_SRC=1`; `FX_RAMP=1` sweeps the depth byte 0 → 0xFF → 0 after 1 s. Set
   `CDJ850_DSP_IPS=1024` or more: effects starve the DSP at 384.
+  `FX_GATE_MS=<ms>` toggles word-0 bit 14 every `<ms>` (the CDJ-400 TRANS gate:
+  use word 0 `0800`, top `d2`, 48 ms). `FX_CMD_SLOTS=<n>` sends the command every
+  `<n>` slots instead of 512, for finer timing.
+  `FX_GATE_BEAT_MS=<ms>` with `FX_GATE_DIV=<n>` locks the gate to the fed
+  position instead: n slices per beat, the second half of each muted, beat 0 at
+  source sample 0 (with `FX_SRC=1` the kicks fall every 500 ms). `FX_GATE_LOG=1`
+  prints each toggle with the output and fed sample counts.
+  `FX_SRC=2` feeds white noise (for repeat and delay checks). `FX_LOOP_MS=<ms>`
+  replays the `<ms>` of source after 1 s forever, as CDJ-400 MAIN feeds a ROLL
+  loop. `FX_DUMP_Y=<addr>:<count>` (hex) prints Y memory after the run, for
+  example `b8:4`, the effect handler table.
+  `FX_XLOG=<file>:<s>` logs X:$04 (read pointer), X:$1D, X:$29, X:$2A, X:$1E and
+  X:$1F for each output frame over 0.2 s from `<s>`. `FX_TRACE_M=1` prints the
+  values each M register took. For ROLL use `FX_CMD_SLOTS=882`, the 10 ms MAIN
+  cadence: each command restarts the DSP's speed ramp.
+  `FX_FEED_FAST=1` feeds the CDJ-400 path on DSPDREQ alone, as the FPGA does,
+  instead of holding input to real time: ROLL needs about rate x real-time input.
+  `FX_W1=<hex>` sets SHI word 1 (default `080000`). The harness ops use the
+  boards' effect slot budget (`fx_slot_budget = 2048`); `CDJ_DSP_FX_IPS=0` turns
+  it off.

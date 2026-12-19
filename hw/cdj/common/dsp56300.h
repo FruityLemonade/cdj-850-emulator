@@ -21,6 +21,8 @@ typedef struct Dsp56300BoardOps {
     const char *vmstate_name;   /* VMState identifier */
     uint32_t default_idle_pc;   /* idle-skip PC, 0 = disabled */
     unsigned slot_budget;      /* instructions per ESAI slot, 0 = shared default */
+    unsigned fx_slot_budget;   /* instructions per slot while MAIN's SHI word 0
+                                * selects a jog effect, 0 = keep slot_budget */
     bool esai1_rx0_valid;       /* RX0 of ESAI1 carries a data-valid strobe */
     void (*set_dspdreq)(void *opaque, bool level);
     bool (*get_dspdreq)(void *opaque);

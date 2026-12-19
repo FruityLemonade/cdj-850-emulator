@@ -284,6 +284,19 @@ struct Dsp56300 {
      * $CDJ850_DSP_IPS overrides. */
     unsigned slot_budget;
     /*
+     * Jog effects need far more: ROLL plays the DSP ring at up to about 4x
+     * (2^(3 * depth / 256)), so the DSP must take in and resample 3-4 times
+     * the audio. A DSP56371 at 180 MHz has about 2040 instructions a slot
+     * (88200 slots/s); at 1024 ROLL at depth 0x80 underruns (P:$2C7 resets
+     * the speed and the output turns into chirps), from 1536 it plays the
+     * expected 1/3-length repeat. So while SHI word 0 selects an effect
+     * (bits 9:8, or bit 11 for BUBBLE/TRANS) the slot budget is raised to
+     * ops.fx_slot_budget, and dropped back when the effect ends.
+     * $CDJ850_DSP_IPS fixes the budget; $CDJ_DSP_FX_IPS sets the effect
+     * budget (0 = no change). */
+    unsigned base_budget, fx_budget;
+    bool budget_fixed;
+    /*
      * The main loop (P:011E..01FB, ~72 instructions when nothing is due) runs
      * about 14 times a slot. A pass that changed no register, no memory and
      * no peripheral would repeat unchanged until the slot ends, so the rest
@@ -4089,6 +4102,12 @@ void dsp56300_shi_tx(uint8_t byte)
         }
         shi_pos++;
     }
+    /* Word 0 of MAIN's runtime command has bit 23 set (word 1, the speed,
+     * stays below it): raise the slot budget while it selects a jog effect. */
+    if (!d->budget_fixed && d->fx_budget && (w & 0x800000u)) {
+        d->slot_budget = (w & 0x0B00u) && d->fx_budget > d->base_budget
+                         ? d->fx_budget : d->base_budget;
+    }
     fifo_push(&d->shi_rx, w);
     dsp_run_cycles(d, 4000);
     dsp_host_unlock(d);
@@ -4240,6 +4259,10 @@ void dsp56300_init_ops(const Dsp56300BoardOps *ops)
         unsigned default_budget = d->ops.slot_budget ? d->ops.slot_budget : 1024;
 
         d->slot_budget = e && atoi(e) > 0 ? (unsigned)atoi(e) : default_budget;
+        d->base_budget = d->slot_budget;
+        d->budget_fixed = e && atoi(e) > 0;
+        e = getenv("CDJ_DSP_FX_IPS");
+        d->fx_budget = e ? (atoi(e) > 0 ? (unsigned)atoi(e) : 0u) : d->ops.fx_slot_budget;
     }
     {
         const char *e = getenv("CDJ850_DSP_IDLE_PC");
