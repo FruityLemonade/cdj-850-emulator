@@ -46,3 +46,8 @@ stored here.
   X:$1F for each output frame over 0.2 s from `<s>`. `FX_TRACE_M=1` prints the
   values each M register took. For ROLL use `FX_CMD_SLOTS=882`, the 10 ms MAIN
   cadence: each command restarts the DSP's speed ramp.
+  `FX_FEED_FAST=1` feeds the CDJ-400 path on DSPDREQ alone, as the FPGA does,
+  instead of holding input to real time: ROLL needs about rate x real-time input.
+  `FX_W1=<hex>` sets SHI word 1 (default `080000`). The harness ops use the
+  boards' effect slot budget (`fx_slot_budget = 2048`); `CDJ_DSP_FX_IPS=0` turns
+  it off.

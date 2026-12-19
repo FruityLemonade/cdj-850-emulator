@@ -263,7 +263,7 @@
         {
           "address": "P:00082b",
           "type": "PRE",
-          "text": "Effect dispatch: bits 9:8 of the word-0 fields (Y:$22) index the handler table at Y:$B8 (written by the program at boot): 0 P:$7FD, 1 JET P:$CBB, 2 WAH P:$D4E, 3 ROLL P:$7FD. ROLL has no handler of its own; its depth sets a rate of about 2^(3*depth/256) in the transport code (CDJ-400 P:$15B..$178), which becomes the target speed X:$1E. CDJ-400 seg 4: the same dispatch at P:$7EB, table $7BD/$C7B/$D0E/$7BD. [emu: standalone harness. With depth the emulated DSP pitch-shifts its ring; a real CDJ-400 recording instead shows repeats shrinking from 1/4 to 1/16 beat at the original pitch. The emulator does not match hardware here yet; see docs/cdj400.md, ROLL.]"
+          "text": "Effect dispatch: bits 9:8 of the word-0 fields (Y:$22) index the handler table at Y:$B8 (written by the program at boot): 0 P:$7FD, 1 JET P:$CBB, 2 WAH P:$D4E, 3 ROLL P:$7FD. ROLL has no audio handler of its own. Its depth sets a ring read rate of about 2^(3*depth/256) (CDJ-400 P:$15B..$178, target speed X:$1E), so MAIN's quarter-beat loop repeats faster at a higher pitch, as on a real deck. The DSP then needs about rate x real-time input and CPU. If it falls behind, the underrun handler (CDJ-400 P:$2C7) resets the speed. CDJ-400 seg 4: the same dispatch at P:$7EB, table $7BD/$C7B/$D0E/$7BD. [emu: standalone harness and CDJ-400 machine; needs the effect slot budget, Dsp56300BoardOps.fx_slot_budget = 2048]"
         }
       ],
       "labels": [

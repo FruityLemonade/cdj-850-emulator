@@ -45,10 +45,11 @@ static FILE *out;
 static unsigned long nout;
 static FILE *xlog; static double xlog_from;
 static void xlog_frame(void)
-{   /* FX_XLOG=<file>:<from s>: per output frame, X:$04 X:$1D X:$29 X:$2A X:$1E X:$1F */
+{   /* FX_XLOG=<file>:<from s>: per output frame, X:$04 X:$1D X:$29 X:$2A X:$1E X:$1F X:$0D Y:$2B Y:$1C Y:$22 */
     if (!xlog || nout < xlog_from * 44100 || nout > xlog_from * 44100 + 8820) return;
     Dsp56300 *d = dsp;
-    fprintf(xlog, "%lu %06x %06x %06x %06x %06x %06x\n", nout, d->x[4], d->x[0x1d], d->x[0x29], d->x[0x2a], d->x[0x1e], d->x[0x1f]);
+    fprintf(xlog, "%lu %06x %06x %06x %06x %06x %06x %06x %06x %06x %06x\n", nout, d->x[4], d->x[0x1d], d->x[0x29], d->x[0x2a], d->x[0x1e], d->x[0x1f],
+            d->x[0x0d], d->y[0x2b], d->y[0x1c], d->y[0x22]);
 }
 static void cdj_host_audio_put(CdjHostAudio *a, int16_t l, int16_t r)
 {
@@ -65,7 +66,7 @@ static bool play_held(void *o) { return play; }
 
 static Dsp56300BoardOps ops = {
     .label = "fx", .voice = "fx", .vmstate_name = "fx",
-    .default_idle_pc = 0, .slot_budget = 384, .esai1_rx0_valid = true,
+    .default_idle_pc = 0, .slot_budget = 384, .fx_slot_budget = 2048, .esai1_rx0_valid = true,
     .set_dspdreq = set_dreq, .get_dspdreq = get_dreq, .is_play_held = play_held,
 };
 
@@ -106,7 +107,8 @@ int main(int argc, char **argv)
     uint32_t lo = strtoul(argv[5], 0, 16), top = strtoul(argv[6], 0, 16);
     double secs = atof(argv[7]);
     if (getenv("FX_XLOG")) { char f[512]; double t = 0; if (sscanf(getenv("FX_XLOG"), "%511[^:]:%lf", f, &t) >= 1) { xlog = fopen(f, "w"); xlog_from = t; } }
-    int trace_m = getenv("FX_TRACE_M") != NULL; static uint32_t mseen[8][16]; static int mseen_n[8];
+    int trace_m = getenv("FX_TRACE_M") != NULL;
+    int feed_fast = getenv("FX_FEED_FAST") != NULL;   /* feed on DSPDREQ alone, as the FPGA does */ static uint32_t mseen[8][16]; static int mseen_n[8];
     out = fopen(argv[8], "wb");
     src_beat = getenv("FX_SRC") != NULL;
     src_noise = src_beat && atoi(getenv("FX_SRC")) == 2;
@@ -147,7 +149,7 @@ int main(int argc, char **argv)
                 if (t < 1.0) l2 = 0; else { double u = (t - 1.0) / T; unsigned dep = (unsigned)(255 * (u < 0.5 ? 2 * u : 2 - 2 * u)); l2 = (lo & 0xff00) | dep; }
             }
             uint32_t w0 = (top << 16) | (l2 & 0xdfff);
-            send_cmd(w0, 0x080000);
+            send_cmd(w0, getenv("FX_W1") ? (uint32_t)strtoul(getenv("FX_W1"), 0, 16) : 0x080000);
         }
         if (m850) {
             /* MAIN: one 45-long block per channel per DSPDREQ falling edge, sent
@@ -169,7 +171,7 @@ int main(int argc, char **argv)
             }
         } else
         /* FPGA: feed while DSPDREQ is low, keep RX below 96, ahead of output */
-        if (!dreq && dsp56300_esai_rx_count(0) < 96 && fed < nout + 4096) {
+        if (!dreq && dsp56300_esai_rx_count(0) < 96 && (feed_fast || fed < nout + 4096)) {
             uint32_t w[4];
             for (int k = 0; k < 2; k++) {
                 int16_t v = feed_next(&ph);
