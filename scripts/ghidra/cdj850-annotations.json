@@ -1096,6 +1096,10 @@
           "name": "player_compute_dsp_speed_and_hold"
         },
         {
+          "address": "0c0d60bc",
+          "name": "panel_rx_frame_unpack"
+        },
+        {
           "address": "0c0d610c",
           "name": "panel_unpack_buttons"
         },
@@ -1314,6 +1318,10 @@
         {
           "address": "0c0ff7d4",
           "name": "cd_task_tick"
+        },
+        {
+          "address": "0c102b22",
+          "name": "test_flags_any_set"
         },
         {
           "address": "0c105004",
@@ -2590,9 +2598,19 @@
           "text": "Compute the DSP target speed from the fader, range, jog bend and VINYL ramp state. Updates 0x0CE6C940 and the HOLD flag at 0x0CE6C938."
         },
         {
+          "address": "0c0d60bc",
+          "type": "PLATE",
+          "text": "Panel frame unpack, called only through pool 0x0C0ED24C (read at 0x0C0ED1D6, playertask loop). Unless a test flag is set (0x0C102B22) it copies RX1 bytes 1..14 and RX2 bytes 1..12 of the raw frame 0x0CE6C960 to 0x0CE6C980.. and runs the jog readers (0x0C0D64E4, 0x0C0D6726) on the copy. It reads the raw frame only at 0x0C0D610E, through pool 0x0C0D62EC, and checks no checksum [static]. mods/jog_fx wraps it: the jog sets the effect depth."
+        },
+        {
           "address": "0c0d610c",
           "type": "PLATE",
           "text": "Unpack panel button state using the tables at 0x0C194EA4 and 0x0C194FD8. Panel RX 0x01 carries rotary, pitch and jog words with checksum at byte 15. RX 0x02 carries button banks and the VINYL pot with checksum at byte 12."
+        },
+        {
+          "address": "0c0d610e",
+          "type": "PRE",
+          "text": "The only read of the raw panel frame (pool 0x0C0D62EC = 0x0CE6C960). txi1_panel_isr can rewrite the frame at any time; jog_fx_unpack points this word at an IRQ-masked copy for the call and puts it back."
         },
         {
           "address": "0c0d7464",
@@ -2795,6 +2813,11 @@
           "text": "playertask entry (priority 2): the key loop. Calls panel_keys_to_internal_words (0x0C0ED1FA), player_state_tick (0x0C0ED274) and the key handlers, and waits on an event flag at 0x0C0ED1B0 (pool 0x0C0ED244)."
         },
         {
+          "address": "0c0ed1d6",
+          "type": "PRE",
+          "text": "Pool 0x0C0ED24C -> panel_rx_frame_unpack (0x0C0D60BC); mods/jog_fx redirects it to jog_fx_unpack."
+        },
+        {
           "address": "0c0ed244",
           "type": "PRE",
           "text": "Pool word -> wai_flg, read only at 0x0C0ED1B0 in the playertask loop. Mod hot_cues (hot_cues_leds) redirects it."
@@ -2895,6 +2918,11 @@
           "text": "SCIF1 TXI1 vector 199 services further 16-byte frames in the same PNL_XBUSY window until MAIN clears TIE."
         },
         {
+          "address": "0c0fa1de",
+          "type": "PRE",
+          "text": "RX frame accepted only if the sum8ec checksum (byte 15) matches and byte 0 is the frame type (1 here; 2 at 0x0C0FA236); then 16 bytes go to 0x0CE6C960 (RX2: 0x0CE6C970). A bad frame counts at 0x0CE95138 / +4 [static]."
+        },
+        {
           "address": "0c0faada",
           "type": "PLATE",
           "text": "Clears the CD sector ring: memset(0x2DF79F50, 0, 0x660B0) through the uncached mirror, 151 slots of 0xAD0 ending exactly at 0x0DFE0000 (the size is a movi20 immediate, so no literal shows it). Runs at boot (104,492 longword stores). Not a function in a fresh import; created by the annotation script."
@@ -2923,6 +2951,11 @@
           "address": "0c0fd7cc",
           "type": "PLATE",
           "text": "Bring up the CD servo on its Port E bus. PE7 is SRVRST."
+        },
+        {
+          "address": "0c102b22",
+          "type": "PLATE",
+          "text": "Returns 1 if any of the 41 words at 0x0CEE3CF8 is 1 (test and key-log modes), else 0. Not a checksum check: panel_rx_frame_unpack skips the copy while it returns 1."
         },
         {
           "address": "0c107932",
@@ -3512,6 +3545,10 @@
           "name": "isr_stub_template"
         },
         {
+          "address": "0c0d62ec",
+          "name": "pool_panel_rx_raw_frame"
+        },
+        {
           "address": "0c0d9194",
           "name": "write_time_mode_remain"
         },
@@ -4058,6 +4095,14 @@
         {
           "address": "0ce6c940",
           "name": "dsp_target_speed"
+        },
+        {
+          "address": "0ce6c960",
+          "name": "panel_rx_raw_frame"
+        },
+        {
+          "address": "0ce6c980",
+          "name": "panel_rx_frame_copy"
         },
         {
           "address": "0ce6c988",
