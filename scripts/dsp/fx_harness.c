@@ -5,7 +5,9 @@
  * Input: 1 kHz sine (or FX_SRC=1 beat), fed like the CDJ-400 FPGA or, with 850,
  * like CDJ-850 MAIN. FX_GATE_MS toggles word-0 bit 14 (TRANS gate) on a free
  * clock; FX_GATE_BEAT_MS + FX_GATE_DIV lock it to the fed position (beat grid
- * with beat 0 at sample 0); FX_CMD_SLOTS sets the command interval. See README.md. */
+ * with beat 0 at sample 0); FX_CMD_SLOTS sets the command interval. FX_W0_SEQ
+ * (hex words, comma separated) replaces word 0's low half, one word per command,
+ * from the FX_W0_SEQ_FROM'th second on (0 before it). See README.md. */
 #include "dsp56300.c"   /* hw/cdj/common, via -I */
 #include <math.h>
 static int src_beat; static unsigned long src_n;
@@ -120,6 +122,12 @@ int main(int argc, char **argv)
     if (gate_div <= 0) gate_div = 1;
     unsigned long cmd_every = ce ? strtoul(ce, 0, 0) : 512;
     if (!cmd_every) cmd_every = 512;
+    uint32_t seq[16]; unsigned nseq = 0, iseq = 0;   /* FX_W0_SEQ */
+    if (getenv("FX_W0_SEQ")) {
+        const char *p = getenv("FX_W0_SEQ"); char *e;
+        while (nseq < 16) { seq[nseq] = strtoul(p, &e, 16); if (e == p) break; nseq++; if (*e != ',') break; p = e + 1; }
+    }
+    double seq_from = getenv("FX_W0_SEQ_FROM") ? atof(getenv("FX_W0_SEQ_FROM")) : 0;
     int m850 = argc > 9 && !strcmp(argv[9], "850");
     if (m850) { ops.esai1_rx0_valid = false; ops.slot_budget = 1024; }
     dsp56300_init_ops(&ops);
@@ -133,6 +141,7 @@ int main(int argc, char **argv)
     for (unsigned long slot = 0; slot < total; slot++) {
         if ((slot % cmd_every) == 0) {
             uint32_t l2 = lo;
+            if (nseq) l2 = slot >= seq_from * 88200 ? seq[iseq++ % nseq] : 0;
             if (beat_ms > 0) {   /* beat-locked TRANS: gate from the feeder position */
                 double tsrc = fed / 44.1, per = beat_ms / gate_div, gph = fmod(tsrc, per);
                 l2 = (lo & ~0x4000u) | (gph >= per / 2 ? 0x4000u : 0);
