@@ -129,7 +129,8 @@ int main(int argc, char **argv)
     }
     double seq_from = getenv("FX_W0_SEQ_FROM") ? atof(getenv("FX_W0_SEQ_FROM")) : 0;
     int m850 = argc > 9 && !strcmp(argv[9], "850");
-    if (m850) { ops.esai1_rx0_valid = false; ops.slot_budget = 1024; }
+    if (m850) { ops.esai1_rx0_valid = false; ops.slot_budget = 1024; ops.esai_rx_master = true; }
+    long feed_lat = getenv("FX_FEED_LAT") ? atol(getenv("FX_FEED_LAT")) : 0;   /* slots MAIN takes to answer DSPDREQ */
     dsp56300_init_ops(&ops);
 
     for (int s = 1; s <= 4; s++) send_seg(argv[s]);
@@ -163,20 +164,20 @@ int main(int argc, char **argv)
         if (m850) {
             /* MAIN: one 45-long block per channel per DSPDREQ falling edge, sent
              * as 90 16-bit serial words (low half first): 0,0,0,HDR,84 samples,0,0 */
-            static bool prev = true; static int pos = -1; static int16_t blk[84];
-            if (pos < 0 && dreq_falls) { dreq_falls = 0;
+            static int16_t blk[84]; static long wait = -1;
+            if (dreq_falls && wait < 0) { dreq_falls = 0; wait = feed_lat; }
+            if (wait > 0) { wait--; }
+            else if (wait == 0) {
+                wait = -1;
                 for (int k = 0; k < 84; k++) { blk[k] = feed_next(&ph); }
-                fed += 84; pos = 0;
-            }
-            prev = dreq;
-            if (pos >= 0) {
-                uint32_t r, l;
-                if (pos < 3) { r = l = 0; }
-                else if (pos == 3) { r = 0xCE5C; l = 0xCA5A; }
-                else if (pos < 88) { r = l = (uint16_t)blk[pos - 4]; }
-                else { r = l = 0; }
-                dsp56300_esai_rx_push_pair(true, r << 8, true, l << 8);
-                if (++pos == 90) pos = -1;
+                fed += 84;
+                /* the core takes the words at the rate its RCCR sets */
+                for (int pos = 0; pos < 90; pos++) {
+                    uint32_t r = 0, l = 0;
+                    if (pos == 3) { r = 0xCE5C; l = 0xCA5A; }
+                    else if (pos > 3 && pos < 88) { r = l = (uint16_t)blk[pos - 4]; }
+                    dsp56300_esai_rx_push_pair(true, r << 8, true, l << 8);
+                }
             }
         } else
         /* FPGA: feed while DSPDREQ is low, keep RX below 96, ahead of output */

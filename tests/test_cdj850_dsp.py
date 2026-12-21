@@ -412,6 +412,24 @@ int main(int argc, char **argv)
     dsp56300_esai_rx_push_pair(true, 0x112233u, true, 0x445566u);
     dsp_run_slot(d);
     assert(d->y_io[YIO_ESAI1_RX0] == 0xFFFFFFu && d->ssi_rx[0].count == 0);
+
+    /* The CDJ-850 program clocks its own input: 32 words in five slots. Without
+     * esai_rx_master (the CDJ-400's FPGA has the clock) it stays one a slot. */
+    d->ops.esai1_rx0_valid = false;
+    d->x_io[XIO_ESAI_TCCR] = 0xf4c200; d->x_io[XIO_ESAI_TCR] = 0x527d00 & ~1u;
+    d->x_io[XIO_ESAI_RCCR] = 0xf40309; d->x_io[XIO_ESAI_RCR] = 0x400903;
+    for (int master = 0; master < 2; master++) {
+        d->ops.esai_rx_master = master;
+        d->ssi_rx[0].count = d->ssi_rx[1].count = 0;
+        for (int i = 0; i < 40; i++) {
+            dsp56300_esai_rx_push_pair(true, i, true, i);
+        }
+        for (int i = 0; i < 5; i++) {
+            dsp_run_slot(d);
+        }
+        assert(d->ssi_rx[0].count == (master ? 8 : 35));
+        assert(d->ssi_rx[1].count == d->ssi_rx[0].count);
+    }
     free(d);
     return 0;
 }

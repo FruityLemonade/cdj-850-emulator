@@ -499,6 +499,7 @@ static const Dsp56300BoardOps cdj850_dsp_ops = {
     .vmstate_name = "cdj850-dsp56300",
     .default_idle_pc = 0x000C4D,
     .fx_slot_budget = 2048,     /* jog effects (mods); see dsp56300.c */
+    .esai_rx_master = true,     /* 9.03 MHz bit clock into MAIN's SSI0/SSI1 */
     .set_dspdreq = cdj850_dsp_set_dreq,
     .get_dspdreq = cdj850_dsp_get_dreq,
     .notify_rx_space = cdj850_dsp_notify_rx,

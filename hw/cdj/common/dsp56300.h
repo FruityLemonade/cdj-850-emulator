@@ -24,6 +24,7 @@ typedef struct Dsp56300BoardOps {
     unsigned fx_slot_budget;   /* instructions per slot while MAIN's SHI word 0
                                 * selects a jog effect, 0 = keep slot_budget */
     bool esai1_rx0_valid;       /* RX0 of ESAI1 carries a data-valid strobe */
+    bool esai_rx_master;        /* the DSP clocks its input: RCCR sets the rate */
     void (*set_dspdreq)(void *opaque, bool level);
     bool (*get_dspdreq)(void *opaque);
     void (*notify_rx_space)(void *opaque);

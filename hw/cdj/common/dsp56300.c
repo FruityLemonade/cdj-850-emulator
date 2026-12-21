@@ -324,6 +324,8 @@ struct Dsp56300 {
     bool dspdreq_pin;
     Dsp56300BoardOps ops;
 
+    unsigned esai_rx_phase;     /* receive slot fraction; not migrated */
+
     /* Cross-thread state for non-icount worker mode */
     bool threaded;
     uint32_t main_pfdr;         /* atomic mirror: (pfdrh << 16) | pfdrl */
@@ -3568,32 +3570,61 @@ static inline void dsp_host_unlock(Dsp56300 *d)
 #endif
 }
 
-static void dsp_run_slot(Dsp56300 *d)
+/* Bits in one ESAI slot, from TSWS / RSWS (bits 14:10 of TCR / RCR). */
+static unsigned dsp_esai_slot_bits(uint32_t cr)
+{
+    static const uint8_t bits[32] = {
+        [0x00] = 8,  [0x04] = 12, [0x01] = 12, [0x08] = 16, [0x05] = 16,
+        [0x02] = 16, [0x0C] = 20, [0x09] = 20, [0x06] = 20, [0x03] = 20,
+        [0x10] = 24, [0x0D] = 24, [0x0A] = 24, [0x07] = 24, [0x1E] = 24,
+        [0x18] = 32, [0x15] = 32, [0x12] = 32, [0x0F] = 32, [0x1F] = 32,
+    };
+
+    return bits[(cr >> 10) & 31];
+}
+
+/* DSP clocks (over 2) in one ESAI bit: prescaler * (PM + 1) * (FP + 1). */
+static unsigned dsp_esai_bit_clocks(uint32_t ccr)
+{
+    return ((ccr & 0x100u) ? 1u : 8u) * ((ccr & 0xFFu) + 1u) *
+           (((ccr >> 14) & 15u) + 1u);
+}
+
+/*
+ * How many receive slots fall in this transmit slot. The CDJ-850 program makes
+ * both ESAI clocks itself: TCCR $F4C200 / TCR $527D00 is a 32-bit slot at
+ * 2.8224 MHz (44.1 kHz stereo), RCCR $F40309 / RCR $000903 a 16-bit slot at
+ * 9.0317 MHz, so MAIN's SSIs (clock slaves) are read at 564480 words/s, 6.4 per
+ * transmit slot. That is what lets a scratch or reverse run at several times
+ * normal speed. One word per transmit slot, as this was before, stops at 1.8x.
+ */
+static unsigned dsp_esai_rx_slots(Dsp56300 *d)
+{
+    uint32_t tccr = d->x_io[XIO_ESAI_TCCR], rccr = d->x_io[XIO_ESAI_RCCR];
+    unsigned tx, rx, n;
+
+    if (!d->ops.esai_rx_master || !(tccr & rccr & (1u << 21))) {
+        return 1;
+    }
+    tx = dsp_esai_bit_clocks(tccr) * dsp_esai_slot_bits(d->x_io[XIO_ESAI_TCR]);
+    rx = dsp_esai_bit_clocks(rccr) * dsp_esai_slot_bits(d->x_io[XIO_ESAI_RCR]);
+    if (!tx || !rx) {
+        return 1;
+    }
+    d->esai_rx_phase = d->esai_rx_phase % rx + tx;
+    n = d->esai_rx_phase / rx;
+    return n < 32 ? n : 32;
+}
+
+/* ESAI RX0 / RX1 from SSI0 / SSI1. With RIE set the word waits
+ * in the FIFO until the interrupt can be taken: a dropped RX
+ * interrupt loses a word, and the DSP's block receiver counts
+ * exactly 84 words per block (LFSR at P:$3CD..$3DF) before it
+ * clears RIE and can request the next block. */
+static void dsp_esai_rx_slot(Dsp56300 *d)
 {
     uint32_t rcr = d->x_io[XIO_ESAI_RCR];
-    uint32_t tcr = d->x_io[XIO_ESAI_TCR];
-    unsigned budget = d->slot_budget;
 
-    d->tfs_slot = !d->tfs_slot;
-    /* A TX interrupt that came due inside a REP or under an interrupt mask
-     * stays requested and is taken at the first instruction boundary that
-     * allows it. */
-    while (d->esai_tx_irq && budget && step_one(d)) {
-        budget--;
-        if (dsp_esai_irq_ready(d)) {
-            d->esai_tx_irq = false;
-            if (d->x_io[XIO_ESAI_TCR] & (1u << 22)) {
-                dsp_fire_irq(d, 0x0038u);
-            }
-        }
-    }
-    dsp_run_cycles(d, budget);
-
-    /* ESAI RX0 / RX1 from SSI0 / SSI1. With RIE set the word waits
-     * in the FIFO until the interrupt can be taken: a dropped RX
-     * interrupt loses a word, and the DSP's block receiver counts
-     * exactly 84 words per block (LFSR at P:$3CD..$3DF) before it
-     * clears RIE and can request the next block. */
     if ((rcr & 1) && (!(rcr & (1u << 22)) || dsp_esai_irq_ready(d))) {
         uint32_t w0 = 0, w1 = 0, w2 = 0, w3 = 0;
         bool have = false;
@@ -3662,6 +3693,41 @@ static void dsp_run_slot(Dsp56300 *d)
                 dsp_fire_irq(d, 0x0030u);
             }
         }
+    }
+}
+
+static void dsp_run_slot(Dsp56300 *d)
+{
+    uint32_t tcr = d->x_io[XIO_ESAI_TCR];
+    unsigned budget = d->slot_budget;
+    unsigned rx_slots;
+
+    d->tfs_slot = !d->tfs_slot;
+    /* A TX interrupt that came due inside a REP or under an interrupt mask
+     * stays requested and is taken at the first instruction boundary that
+     * allows it. */
+    while (d->esai_tx_irq && budget && step_one(d)) {
+        budget--;
+        if (dsp_esai_irq_ready(d)) {
+            d->esai_tx_irq = false;
+            if (d->x_io[XIO_ESAI_TCR] & (1u << 22)) {
+                dsp_fire_irq(d, 0x0038u);
+            }
+        }
+    }
+    rx_slots = dsp_esai_rx_slots(d);
+    if (rx_slots > 1 && dsp56300_esai_rx_count(0) == 0) {
+        rx_slots = 1;       /* nothing waiting: no need to split the slot */
+    }
+    if (rx_slots == 0) {
+        dsp_run_cycles(d, budget);
+    }
+    for (unsigned n = rx_slots; n; n--) {
+        unsigned part = budget / n;
+
+        dsp_run_cycles(d, part);
+        budget -= part;
+        dsp_esai_rx_slot(d);
     }
 
     /* ESAI TX0 -> host audio */

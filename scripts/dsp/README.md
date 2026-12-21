@@ -51,6 +51,8 @@ stored here.
   cadence: each command restarts the DSP's speed ramp.
   `FX_FEED_FAST=1` feeds the CDJ-400 path on DSPDREQ alone, as the FPGA does,
   instead of holding input to real time: ROLL needs about rate x real-time input.
+  With `850` the DSP's own receive clock paces the block (6.4 words per output
+  slot); `FX_FEED_LAT=<slots>` (11.3 us each) adds MAIN's delay before each block.
   `FX_W1=<hex>` sets SHI word 1 (default `080000`). The harness ops use the
   boards' effect slot budget (`fx_slot_budget = 2048`); `CDJ_DSP_FX_IPS=0` turns
   it off.

@@ -10,7 +10,8 @@
 /*
  * SH7263 SSI0/SSI1 (manual section 18), connected to DSP ESAI RX0/RX1.
  * A DMA request is asserted while the enabled transmitter's data register
- * is empty. A serial word is delivered every stereo slot at 44.1 kHz.
+ * is empty. The SSIs are clock slaves (SSICR.SCKD = SWSD = 0): the DSP makes
+ * the bit clock, 9.0317 MHz (RCCR $F40309), so 564480 16-bit words/s.
  *
  * With SSICR.DWL = 16 bits (the MAIN firmware writes SSICR = 0x90102:
  * DWL = SWL = 001) each 32-bit SSITDR write carries two 16-bit data
@@ -45,7 +46,7 @@ typedef struct {
     bool tx_full[2];
     uint32_t tx_word[2];        /* raw 32-bit SSITDR value */
     uint8_t tx_half[2];         /* 16-bit mode: halves already shifted out */
-    uint32_t clock_remainder;   /* fraction of a slot, in ns * 88200 units */
+    uint32_t clock_remainder;   /* fraction of a slot, in ns * CDJ850_SSI_RATE */
     int64_t last_ns;            /* virtual time the slots were counted up to */
     bool in_tick;
     bool rx_backpressured;
@@ -78,7 +79,7 @@ bool cdj850_ssi_tx_dma_request(unsigned ch)
  * shifts every slot that has elapsed and refills SSITDR from the DMAC
  * synchronously, so a block completes on time in virtual time.
  */
-#define CDJ850_SSI_RATE      88200u      /* serial words per second */
+#define CDJ850_SSI_RATE      564480u     /* serial words per second */
 #define CDJ850_SSI_TICK_NS   250000      /* nominal tick; work is clock-based */
 #define CDJ850_SSI_MAX_SLOTS 8192u       /* catch-up cap after a long stall */
 
