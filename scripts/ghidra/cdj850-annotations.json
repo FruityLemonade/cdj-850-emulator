@@ -344,6 +344,10 @@
           "name": "dsp_build_runtime_shi_command"
         },
         {
+          "address": "0c005f24",
+          "name": "dsp_send_runtime_shi_now"
+        },
+        {
           "address": "0c006494",
           "name": "dsp_play_command_set_shi_mode"
         },
@@ -1766,6 +1770,11 @@
           "address": "0c005eee",
           "type": "PRE",
           "text": "Word 0 bits 15:0 come from dsp_shi_word0_flags (0x0CE6C938) with bit 13 cleared. The DSP jog-effect fields (bits 12:8 and 7:0, laid out as in the CDJ-400's 0x311188B0) therefore pass through unchanged. Only bit 15 (HOLD) and bit 10 (reverse) have known writers (player_compute_dsp_speed_and_hold). Bit 14 also passes, so a mod can produce TRANS: 0x0800 while it is on, plus 0x4000 during each muted half-slice. The CDJ-400 times this from a free 48 ms clock (37 ms while the held jog turns at >= 200 %), and cdj-850-mods jog_fx (jog_fx_shi_send on pool 0x0C014EDC) does the same while the platter is held or on HOLD (docs/cdj400.md, TRANS on the CDJ-850)."
+        },
+        {
+          "address": "0c005f24",
+          "type": "PLATE",
+          "text": "Build the runtime SHI command (0x0C005D54) and transfer it at once: 0x0C077570(0x0C7F671B, 0x0C7F6721, 6, task). DjControlTask calls it out of turn before it acts on a play command (pool 0x0C0149F4, read at 0x0C014836) and on event bit 2 (pool 0x0C01543C, read at 0x0C01521A), so a mod that changes word 0 on the regular send (pool 0x0C014EDC) needs these two as well. [static] A stock word from here reached the DSP 0.5 ms before the next regular send during a pause. [emu]"
         },
         {
           "address": "0c006494",
