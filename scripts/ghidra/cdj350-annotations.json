@@ -482,6 +482,22 @@
         {
           "address": "0c036924",
           "name": "browse_ui_refresh_loaded_mark"
+        },
+        {
+          "address": "0c05e7b0",
+          "name": "display_text_slot_fill"
+        },
+        {
+          "address": "0c05f54c",
+          "name": "display_cells_draw"
+        },
+        {
+          "address": "0c068eca",
+          "name": "display_track_view_text"
+        },
+        {
+          "address": "0c069058",
+          "name": "panel_pages_pack"
         }
       ],
       "labels": [
@@ -1004,6 +1020,26 @@
         {
           "address": "0c991f54",
           "name": "browse_client_ptr"
+        },
+        {
+          "address": "0c9b89f4",
+          "name": "display_cells_row1"
+        },
+        {
+          "address": "0c9b8a48",
+          "name": "display_cells_row2"
+        },
+        {
+          "address": "0c13eb3a",
+          "name": "fl_font_5x7"
+        },
+        {
+          "address": "0c0654f4",
+          "name": "panel_pages_pack_pool"
+        },
+        {
+          "address": "0c1caf42",
+          "name": "panel_test_screen"
         }
       ],
       "comments": [
@@ -1521,6 +1557,16 @@
           "address": "0c02d7c0",
           "type": "PLATE",
           "text": "browse_client_fetch_rows(client, &n, top, cursor, &count): fills the 8-row window through pool 0x0C02DA90 (db_client_render_request), one 0x114-byte row each. Scrolling inside the window sends no request [static + emu]."
+        },
+        {
+          "address": "0c065380",
+          "type": "PLATE",
+          "text": "DisplayTask loop, every 20 ms. While 0x0C1CAF42 is 0: 0x0C05E7B0 clears the text slot (0x0C9B85CC) and fills it, 0x0C05F54C clears both rows of 13 cells (0x0C9B89F4, 0x0C9B8A48) and draws them, 0x0C068F74 draws the browse rows; otherwise 0x0C06966C draws a service screen. panel_pages_pack (0x0C069058, called at 0x0C0653C0) then copies the cells into the panel pages. Text written to the slot by another task is cleared before it is drawn."
+        },
+        {
+          "address": "0c0654f4",
+          "type": "PLATE",
+          "text": "Literal for panel_pages_pack, read only at 0x0C0653C0, the last step of a display pass. The mods' c350_ui_panel_pack takes this word: it draws a c350_ui_flash message into the row 2 cells and calls the packer. Boot-critical, so it is gated (GATED_BOOT_POOLS)."
         }
       ]
     }
