@@ -1,0 +1,32 @@
+# Master Tempo prototypes
+
+Python prototypes of a better time-stretcher for the CDJ-850 DSP. Goal: Master Tempo clean enough
+for key shifting. **No DSP code or firmware exists yet**; Julius compares by ear first.
+
+## Where the work stands
+Loop: blind review of rendered clips, a coder fixes the criticisms, the clips are reviewed again.
+
+| Name | Code | State |
+|---|---|---|
+| Stock | firmware's own DSP program, run by `fx_harness.c` | second in review 1 |
+| Option 2, waveform matching | `algs.wsola2(x, rate, wp=10)` | first in review 1 |
+| Option 3, phase vocoder | `algs.pv2(x, rate, split_reset=True)` | tied last: soft attacks |
+| Combined bands | `algs.hybrid2(x, rate, fc=150)` | tied last, dropped |
+| Planned splicing | `algs2.cand1(x, rate)` | after review 1, awaiting review 2 |
+| Planned splicing, spectral join below 1 kHz | `algs2.cand2(x, rate)` | after review 1, awaiting review 2 |
+
+`reviews/` holds each review and coder report. Nobody has judged the versions by ear yet.
+
+## Running
+The scripts expect one flat scratch folder (the originals ran in `/tmp/w` and `/tmp/coder`), so copy
+them there and adjust the paths. Python needs numpy, scipy, numba and soundfile.
+- **Input:** `in_<track>.raw`, 46 s of s16le stereo at 44.1 kHz. Source starts: Equazion 4 at 94 s,
+  Energize at 121 s, Stardust at 45 s.
+- **Stock:** build `fx_harness.c` with `../build_fx.sh` as `fxw`, extract the segments with
+  `../extract_segments.py`, then `run.sh seg <tempo %> in.raw out.raw <seconds>`. It needs the
+  addressing fix of PR 92, or stock sounds worse than a real deck. The output has left and right swapped.
+- **Clips:** `render.py` (tempo) and `key.py` (key shift: stretch by the inverse ratio, then resample).
+  `blind.py` gives them random letters for a reviewer.
+- **Measures:** `ev.py` and `mets.py`; the reviewer's own are in `review/`; `syn.py` uses synthetic tones.
+
+Tracks, clips and firmware are private: never commit them.

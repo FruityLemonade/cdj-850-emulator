@@ -41,9 +41,13 @@ static int16_t feed_next(double *ph)
     return src_next(ph);
 }
 
+static int16_t *wav; static unsigned long wav_n, wav_i;
 static FILE *out;
 static unsigned long nout;
 static FILE *xlog; static double xlog_from;
+static FILE *jl;
+static void jlog(void){ static uint32_t p; static int first=1; if(!getenv("FX_JLOG"))return; if(!jl)jl=fopen(getenv("FX_JLOG"),"w");
+  uint32_t v=dsp->x[4]&0x1fff; int d=(int)((v-p)&0x1fff); if(d>4096)d-=8192; if(!first&&(d>8||d<0)) fprintf(jl,"%lu %d %06x %06x %06x %06x\n",nout,(d-2)/2,dsp->x[0x0e],dsp->x[0x10],dsp->x[0x11],dsp->x[0x0d]); first=0;p=v; }
 static void xlog_frame(void)
 {   /* FX_XLOG=<file>:<from s>: per output frame, X:$04 X:$1D X:$29 X:$2A X:$1E X:$1F X:$0D Y:$2B Y:$1C Y:$22 */
     if (!xlog || nout < xlog_from * 44100 || nout > xlog_from * 44100 + 8820) return;
@@ -53,7 +57,7 @@ static void xlog_frame(void)
 }
 static void cdj_host_audio_put(CdjHostAudio *a, int16_t l, int16_t r)
 {
-    xlog_frame();
+    xlog_frame(); jlog();
     int16_t s[2] = { l, r };
     fwrite(s, 2, 2, out);
     nout++;
@@ -120,6 +124,7 @@ int main(int argc, char **argv)
     if (gate_div <= 0) gate_div = 1;
     unsigned long cmd_every = ce ? strtoul(ce, 0, 0) : 512;
     if (!cmd_every) cmd_every = 512;
+    if (getenv("FX_WAV")) { FILE *f=fopen(getenv("FX_WAV"),"rb"); fseek(f,0,2); wav_n=ftell(f)/4; rewind(f); wav=malloc(wav_n*4); if(fread(wav,4,wav_n,f)!=wav_n) return 2; fclose(f); }
     int m850 = argc > 9 && !strcmp(argv[9], "850");
     if (m850) { ops.esai1_rx0_valid = false; ops.slot_budget = 1024; }
     dsp56300_init_ops(&ops);
@@ -154,9 +159,9 @@ int main(int argc, char **argv)
         if (m850) {
             /* MAIN: one 45-long block per channel per DSPDREQ falling edge, sent
              * as 90 16-bit serial words (low half first): 0,0,0,HDR,84 samples,0,0 */
-            static bool prev = true; static int pos = -1; static int16_t blk[84];
+            static bool prev = true; static int pos = -1; static int16_t blk[84], blr[84];
             if (pos < 0 && dreq_falls) { dreq_falls = 0;
-                for (int k = 0; k < 84; k++) { blk[k] = feed_next(&ph); }
+                for (int k = 0; k < 84; k++) { if (wav) { unsigned long q = wav_i < wav_n ? wav_i : wav_n-1; blk[k]=wav[2*q]; blr[k]=wav[2*q+1]; wav_i++; } else blk[k] = blr[k] = feed_next(&ph); }
                 fed += 84; pos = 0;
             }
             prev = dreq;
@@ -164,7 +169,7 @@ int main(int argc, char **argv)
                 uint32_t r, l;
                 if (pos < 3) { r = l = 0; }
                 else if (pos == 3) { r = 0xCE5C; l = 0xCA5A; }
-                else if (pos < 88) { r = l = (uint16_t)blk[pos - 4]; }
+                else if (pos < 88) { l = (uint16_t)blk[pos - 4]; r = (uint16_t)blr[pos - 4]; }
                 else { r = l = 0; }
                 dsp56300_esai_rx_push_pair(true, r << 8, true, l << 8);
                 if (++pos == 90) pos = -1;
