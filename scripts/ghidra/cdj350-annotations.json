@@ -1566,7 +1566,7 @@
         {
           "address": "0c0654f4",
           "type": "PLATE",
-          "text": "Literal for panel_pages_pack, read only at 0x0C0653C0, the last step of a display pass. The mods' c350_ui_panel_pack takes this word: it draws a c350_ui_flash message into the row 2 cells and calls the packer. Boot-critical, so it is gated (GATED_BOOT_POOLS)."
+          "text": "Literal for panel_pages_pack, read only at 0x0C0653C0, the last step of a display pass. The mods' c350_ui_panel_pack takes this word: it draws a c350_ui_flash message into the row 1 cells (over the title) and calls the packer. Boot-critical, so it is gated (GATED_BOOT_POOLS)."
         }
       ]
     }
