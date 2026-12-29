@@ -121,11 +121,23 @@ int main(int argc, char **argv)
     step_one(d);
     assert(d->x[100] == 0x123 && d->y[200] == 0x456);
     assert(d->r[0] == 101 && d->r[4] == 201);
-    /* Seven-bit displacement addressing is linear and leaves Rn unchanged. */
+    /* Seven-bit displacement addressing leaves Rn unchanged (linear with M1 = -1). */
     d->r[1] = 100; d->b = pack_acc24(0x123456);
     d->pc = 0; d->p[0] = 0x03f9ef;
     step_one(d);
     assert(d->y[99] == 0x123456 && d->r[1] == 100);
+    /* The displacement wraps with Mn. P:0b3d 0x0203f4 = MOVE Y:(R3+1),X0 reads the
+     * splice marker after the last slot of the 64-entry ring at $F40. */
+    d->r[3] = 0xf7f; d->m[3] = 0x3f; d->y[0xf40] = 0x800001; d->y[0xf80] = 0x111111;
+    d->pc = 0; d->p[0] = 0x0203f4;
+    step_one(d);
+    assert(d->x0 == 0x800001 && d->r[3] == 0xf7f);
+    /* The same with a long displacement: MOVE R7,Y:(R1-2) below the ring's base. */
+    d->r[1] = 0xf40; d->m[1] = 0x3f; d->r[7] = 0x00beef;
+    d->pc = 0; d->p[0] = 0x0b7197; d->p[1] = 0xfffffe;
+    step_one(d);
+    assert(d->y[0xf7e] == 0x00beef && d->r[1] == 0xf40);
+    d->m[1] = d->m[3] = 0xffffff;
     /* Arithmetic shifts independently select source and destination. */
     d->b = pack_acc24(8); d->a = 0;
     d->pc = 0; d->p[0] = 0x0c1c82;

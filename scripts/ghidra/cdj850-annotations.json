@@ -246,6 +246,21 @@
           "text": "ESAI TX handler. Drains the stereo output ring Y:$0E80..$0EBF using index X:$00 and feeds TX0 to the DAC."
         },
         {
+          "address": "P:000498",
+          "type": "PLATE",
+          "text": "Master Tempo analysis: averages L+R and four frames into one sample, runs three IIR bands with envelope followers (P:$455), one band per main-loop pass, and keeps the onset state at Y:$100/$10C/$118."
+        },
+        {
+          "address": "P:0005be",
+          "type": "PLATE",
+          "text": "Master Tempo splicer, once per output frame while X:$0D bit 23 is set. X:$19 is the nominal position (moves at the deck speed), X:$1A the read position (moves 1:1, so the pitch stays), |1 - speed| in X:$18. The table at Y:$3E0, set by segment 3, gives the maximum drift X:$0E = base + slope * |1 - speed| in stereo words (bases $632 above 25 %, $5F3 above 10 %, $328 above 0.8 %). At a splice marker (ring Y:$F40..$F7F, P:$66D) it looks for a matching marker near X:$19 and jumps with a long crossfade. If the drift reaches X:$0E first (P:$64B) it jumps by that fixed length whatever the waveform, with a crossfade of about 250 frames. X:$10/$11 hold the crossfade position and step; P:$AB7 mixes. [emu: standalone harness, synthetic music at +6 %: about two thirds of the jumps are fixed-length, 686 frames; raising the three bases to $6A4/$960 leaves none]"
+        },
+        {
+          "address": "P:000b24",
+          "type": "PLATE",
+          "text": "Finds Master Tempo splice markers in the low-passed mono signal: zero crossings, stored as sample-ring positions in the 64-entry ring at Y:$F40 with the peak level in X. The next slot is read with a modulo displacement (P:$B3D, Y:(R3+1)), so the ring wraps at $F7F."
+        },
+        {
           "address": "P:000731",
           "type": "PLATE",
           "text": "The entry returns via P:$89C when X:$0C bit 3 is clear. When enabled, consumes the sample ring X:$10000..$11FFF via X:$04 and writes the ESAI TX ring via X:$06. Includes the speed ramp using X:$1E and X:$1F and the interpolation/time-stretch path."
