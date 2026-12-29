@@ -8,14 +8,20 @@ Loop: blind review of rendered clips, a coder fixes the criticisms, the clips ar
 
 | Name | Code | State |
 |---|---|---|
-| Stock | firmware's own DSP program, run by `fx_harness.c` | second in review 1 |
-| Option 2, waveform matching | `algs.wsola2(x, rate, wp=10)` | first in review 1 |
+| Stock | firmware's own DSP program, run by `fx_harness.c` | second in review 1, fourth in review 2: loses kicks in fast rolls |
+| Option 2, waveform matching | `algs.wsola2(x, rate, wp=10)` | first in review 1, near tie for second in review 2 |
 | Option 3, phase vocoder | `algs.pv2(x, rate, split_reset=True)` | tied last: soft attacks |
 | Combined bands | `algs.hybrid2(x, rate, fc=150)` | tied last, dropped |
-| Planned splicing | `algs2.cand1(x, rate)` | after review 1, awaiting review 2 |
-| Planned splicing, spectral join below 1 kHz | `algs2.cand2(x, rate)` | after review 1, awaiting review 2 |
+| Planned splicing | `algs2.cand1(x, rate)` | **first in review 2, current candidate** |
+| Planned splicing, spectral join below 1 kHz | `algs2.cand2(x, rate)` | near tie for second in review 2: weaker mids and some hits |
 
 `reviews/` holds each review and coder report. Nobody has judged the versions by ear yet.
+
+**Next steps**
+1. Julius listens. No firmware before that.
+2. Shrink `cand1` for the DSP: its mismatch table needs about 35K words, and compute could reach 75-150 MIPS
+   (estimates, see `reviews/coder-1.md`). Try a coarser lag grid and one search direction, then re-review.
+3. Test vocals, piano and pads, larger shifts, and tempo plus key together.
 
 ## Running
 The scripts expect one flat scratch folder (the originals ran in `/tmp/w` and `/tmp/coder`), so copy
@@ -26,7 +32,8 @@ them there and adjust the paths. Python needs numpy, scipy, numba and soundfile.
   `../extract_segments.py`, then `run.sh seg <tempo %> in.raw out.raw <seconds>`. It needs the
   addressing fix of PR 92, or stock sounds worse than a real deck. The output has left and right swapped.
 - **Clips:** `render.py` (tempo) and `key.py` (key shift: stretch by the inverse ratio, then resample).
-  `blind.py` gives them random letters for a reviewer.
-- **Measures:** `ev.py` and `mets.py`; the reviewer's own are in `review/`; `syn.py` uses synthetic tones.
+  `blind.py` gives them random letters for a reviewer. `round2.py` renders and letters round 2,
+  with Rubber Band (`pip install pedalboard`) as a yardstick.
+- **Measures:** `ev.py` and `mets.py`; the reviewer's own are in `review/` and `review2/`; `syn.py` uses synthetic tones.
 
 Tracks, clips and firmware are private: never commit them.
