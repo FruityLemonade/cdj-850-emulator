@@ -9,8 +9,8 @@
  * Read from a video of one real CDJ-850 stepping through every level
  * (cdj-850-mods, mods/panel_probe/strip_levels.txt, 2026-12-29).
  * Stock sends 0..15: bars of up to 7 dots, one dot above the bottom. Above
- * that the panel appears to read past its own table, so another panel
- * firmware may differ. */
+ * that the panel appears to read past its own table: a second CDJ-850 draws
+ * other dots for 126 and 216, so only 0..15 are safe to use. */
 static const uint16_t cdj850_strip_dots[256] = {
     0x000, 0x002, 0x006, 0x006, 0x006, 0x006, 0x006, 0x006,
     0x00e, 0x00e, 0x00e, 0x01e, 0x01e, 0x03e, 0x07e, 0x0fe,

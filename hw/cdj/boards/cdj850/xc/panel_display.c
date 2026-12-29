@@ -445,6 +445,14 @@ static void panel_auxiliary(PanelDisplay *display, const uint8_t *tx,
         display->pending_waveform[offset + i] = cdj850_strip_dots[samples[i]];
     }
     display->next_wave_part = part < 7 ? part + 1 : 0;
+    if (part == 0) {
+        /* Stock sends 0. A real panel lights the bottom dot of column n - 1 for
+         * n = 1..100 and nothing above that (panel_probe steps 600-613). */
+        display->wave_marker = tx[2];
+    } else if (part == 7 && display->wave_marker >= 1 &&
+               display->wave_marker <= CDJ850_OVERVIEW_COLUMNS) {
+        display->pending_waveform[display->wave_marker - 1] |= 1;
+    }
     if (part == 7 && memcmp(playing->waveform, display->pending_waveform,
                             sizeof(playing->waveform)) != 0) {
         memcpy(playing->waveform, display->pending_waveform,

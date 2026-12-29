@@ -51,6 +51,7 @@ typedef struct PanelDisplay {
     uint8_t pitch_sign, pitch_decimal_flags, pitch_range_flags;
     uint16_t pending_waveform[CDJ850_OVERVIEW_COLUMNS];
     unsigned next_wave_part;
+    uint8_t wave_marker;            /* 0x70 byte 2: column + 1 of a dot under the strip */
 } PanelDisplay;
 
 typedef enum PanelDisplayField {
