@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #include "panel_display.h"
+#include "vfd_strip.h"
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -441,11 +442,7 @@ static void panel_auxiliary(PanelDisplay *display, const uint8_t *tx,
     const uint8_t *samples = tx + (part ? 1 : 3);
 
     for (unsigned i = 0; i < length; i++) {
-        if (samples[i] > 15) {
-            display->next_wave_part = 0;
-            return;
-        }
-        display->pending_waveform[offset + i] = (samples[i] + 2) / 3;
+        display->pending_waveform[offset + i] = cdj850_strip_dots[samples[i]];
     }
     display->next_wave_part = part < 7 ? part + 1 : 0;
     if (part == 7 && memcmp(playing->waveform, display->pending_waveform,

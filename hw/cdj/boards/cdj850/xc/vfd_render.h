@@ -594,8 +594,8 @@ static void fl_matrix_text(uint8_t dots[FL_ROWS][FL_COLS], int x, int y,
     }
 }
 
-/* Loaded-track layout: inverted title/note band, artist line and a short
- * bottom-aligned overview. The artist and waveform start blank. */
+/* Loaded-track layout: inverted title/note band, artist line and the
+ * overview in the 9-dot third row. The artist and waveform start blank. */
 static void fl_playing_matrix(uint8_t dots[FL_ROWS][FL_COLS], const FlState *s)
 {
     static const uint8_t note[] = {12,10,10,10,24,56,48};
@@ -617,9 +617,8 @@ static void fl_playing_matrix(uint8_t dots[FL_ROWS][FL_COLS], const FlState *s)
     }
     if (s->playing.waveform_known) {
         for (int x = 0; x < FL_COLS; x++) {
-            unsigned height = s->playing.waveform[x];
-            if (height > CDJ850_OVERVIEW_ROWS) height = CDJ850_OVERVIEW_ROWS;
-            for (unsigned y = 0; y < height; y++) dots[FL_ROWS-1-y][x] = 1;
+            for (unsigned y = 0; y < CDJ850_OVERVIEW_ROWS; y++)
+                if (s->playing.waveform[x] >> y & 1) dots[FL_ROWS-1-y][x] = 1;
         }
     }
 }

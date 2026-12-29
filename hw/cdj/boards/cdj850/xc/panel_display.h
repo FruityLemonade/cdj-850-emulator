@@ -49,7 +49,7 @@ typedef struct PanelDisplay {
     bool header_only;
     bool have_pitch_flags;
     uint8_t pitch_sign, pitch_decimal_flags, pitch_range_flags;
-    uint8_t pending_waveform[CDJ850_OVERVIEW_COLUMNS];
+    uint16_t pending_waveform[CDJ850_OVERVIEW_COLUMNS];
     unsigned next_wave_part;
 } PanelDisplay;
 

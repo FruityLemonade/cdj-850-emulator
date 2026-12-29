@@ -553,6 +553,36 @@ def test_replay_overview_ignores_partial_and_pre_reset_packets(scif1_replay_exe,
     ]
 
 
+def test_replay_overview_draws_the_dots_the_real_panel_does(scif1_replay_exe, tmp_path):
+    """Bars of 1..7 dots stand one dot above the bottom; 126 is the full nine-dot row."""
+    empty = (0, 0, 0, "")
+    levels = [1, 2, 8, 11, 13, 14, 15, 126, 16, 17]
+    want = [".......#.", "......##.", ".....###.", "....####.", "...#####.", "..######.",
+            ".#######.", "#########", ".........", "#.##....#"]
+    samples = levels * 10
+    frames, at = [], 0
+    for part in range(8):
+        head = [1, 0] if part == 0 else []
+        n = min(14 - len(head), 100 - at)
+        body = head + samples[at:at + n]
+        at += n
+        frame = bytes([0x70 + part, *body]).ljust(15, b"\0")
+        frames.append(frame + bytes([sum8ec(frame)]))
+    playing = make_display_burst(1, 0x0A, [(4, 0, 0, "TRACK"), empty, empty])
+    record, ppm = tmp_path / "strip.scif1", tmp_path / "strip.ppm"
+    write_capture(record, [(status_track(1), *playing, *frames)])
+    subprocess.run([str(scif1_replay_exe), str(record), "--ppm", str(ppm)],
+                   capture_output=True, check=True, timeout=30)
+    pixels = ppm.read_bytes().split(b"\n", 3)[-1]
+
+    def lit(x, y):
+        offset = ((166 + 8 * (18 + y)) * 1280 + 176 + 9 * x) * 3
+        return sum(pixels[offset:offset + 3]) > 300
+
+    got = ["".join(".#"[lit(x, y)] for y in range(9)) for x in range(100)]
+    assert got == want * 10
+
+
 def test_replay_fl_legends_follow_legend_bits_not_button_leds(scif1_replay_exe, tmp_path):
     """Captured stock frames: the FL legends and the button LEDs are separate bits.
 

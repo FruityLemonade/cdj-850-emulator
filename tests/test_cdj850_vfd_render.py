@@ -88,13 +88,15 @@ int main(void) {
     s.playing.artist_known = true;
     strcpy(s.playing.artist, "DJ Piyuli vs DJ S...");
     s.playing.waveform_known = true;
-    s.playing.waveform[0] = 255; /* malformed heights clamp to five dots */
-    s.playing.waveform[99] = 1;
+    s.playing.waveform[0] = 0xffff; /* only the nine dots of the third row */
+    s.playing.waveform[99] = 0x002;
     memset(playing_dots, 0, sizeof(playing_dots));
     fl_playing_matrix(playing_dots, &s);
     assert(playing_dots[12][2] == 1); /* artist icon */
-    assert(playing_dots[22][0] == 1 && playing_dots[21][0] == 0);
-    assert(playing_dots[26][99] == 1 && playing_dots[25][99] == 0);
+    assert(playing_dots[18][0] == 1 && playing_dots[17][0] == 0);
+    assert(playing_dots[26][0] == 1);
+    assert(playing_dots[25][99] == 1 && playing_dots[24][99] == 0);
+    assert(playing_dots[26][99] == 0);
     s.playing.strips_known = true;
     s.playing.memory[0] = 1;
     s.playing.position[99] = 1;
