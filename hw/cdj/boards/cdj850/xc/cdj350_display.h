@@ -7,10 +7,47 @@
 #include <string.h>
 #include "panel_wire.h"
 
+#define CDJ350_FL_CELLS 13
+
 typedef struct Cdj350Display {
     char rows[2][17];
     uint8_t segments[6][6];
+    /* The glass itself: 5x7 dots a cell, drawn by MAIN (text, phase meter). */
+    uint8_t cells[2][CDJ350_FL_CELLS][5];
 } Cdj350Display;
+
+/* Bit of dot (x, y) in a cell, from the top left. MAIN packs 5 bits a dot
+ * row, bottom row first, bit 0 the right dot (font at 0x0C13EB3A). */
+static inline bool cdj350_cell_dot(const uint8_t cell[5], unsigned x, unsigned y)
+{
+    unsigned bit = (6 - y) * 5 + 4 - x;
+
+    return cell[bit >> 3] >> (bit & 7) & 1;
+}
+
+/* Copy the cells of indicator page 1..6 out of its two frames; true if one
+ * changed. The packer (0x0C069058) puts five cells in pages 1 and 2 and four
+ * in the others, rows alternating, 5 bytes each at slot bytes 1, 6, 11, 17
+ * and 22. */
+static inline bool cdj350_cells_feed(Cdj350Display *s, unsigned page,
+                                     const uint8_t tx[][PANEL_FRAME_LEN])
+{
+    static const uint8_t offsets[] = { 1, 6, 11, 17, 22 };
+    unsigned first = page <= 2 ? (page - 1) * 5 : 10 + (page - 3) * 4;
+    bool changed = false;
+
+    for (unsigned i = 0; i < (page <= 2 ? 5 : 4); i++) {
+        uint8_t *cell = s->cells[(first + i) % 2][(first + i) / 2];
+        const uint8_t *wire = &tx[offsets[i] / PANEL_FRAME_LEN]
+                                 [offsets[i] % PANEL_FRAME_LEN];
+
+        if (memcmp(cell, wire, 5)) {
+            memcpy(cell, wire, 5);
+            changed = true;
+        }
+    }
+    return changed;
+}
 
 /* Return the indicator page number, or zero for a non-indicator pair. */
 static inline unsigned cdj350_display_page(const uint8_t tx[][PANEL_FRAME_LEN])
@@ -48,13 +85,17 @@ static inline bool cdj350_display_feed(Cdj350Display *s,
         /* The decoded segment groups are in frame 2 bytes 6..11. */
         uint8_t *segments = s->segments[page - 1];
         const uint8_t *payload = &tx[1][6];
+        bool changed;
 
-        if (!cdj350_indicator_valid(tx) ||
-            !memcmp(segments, payload, sizeof(s->segments[0]))) {
+        if (!cdj350_indicator_valid(tx)) {
             return false;
         }
-        memcpy(segments, payload, sizeof(s->segments[0]));
-        return true;
+        changed = cdj350_cells_feed(s, page, tx);
+        if (memcmp(segments, payload, sizeof(s->segments[0]))) {
+            memcpy(segments, payload, sizeof(s->segments[0]));
+            changed = true;
+        }
+        return changed;
     }
 
     for (unsigned row = 0; row < 2; row++) {

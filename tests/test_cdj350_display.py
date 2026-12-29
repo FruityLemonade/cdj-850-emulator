@@ -42,6 +42,26 @@ static void feed_page(Cdj350Display *s, unsigned page, const uint8_t data[6])
     assert(!memcmp(s->segments[page - 1], data, 6));
 }
 
+/* Put `cell` at its place in the page that carries it, as MAIN's packer does. */
+static void feed_cell(Cdj350Display *s, unsigned row, unsigned col, const uint8_t cell[5])
+{
+    static const uint8_t offsets[] = {1, 6, 11, 17, 22};
+    unsigned n = col * 2 + row;
+    unsigned page = n < 10 ? n / 5 + 1 : (n - 10) / 4 + 3;
+    unsigned slot = n < 10 ? n % 5 : (n - 10) % 4;
+    uint8_t wire[32] = {(page << 4) | 1};
+
+    wire[16] = (page << 4) | 2;
+    memcpy(&wire[22], s->segments[page - 1], 6);
+    memcpy(&wire[offsets[slot]], cell, 5);
+    for (unsigned i = 0; i < 28; i++) {
+        wire[28] += wire[i];
+    }
+    assert(cdj350_display_feed(s, (const uint8_t (*)[16])wire));
+    assert(!cdj350_display_feed(s, (const uint8_t (*)[16])wire));
+    assert(!memcmp(s->cells[row][col], cell, 5));
+}
+
 int main(void)
 {
     assert(!strcmp(cdj350_fl_range_label(0x5b), "\xb1" "10"));
@@ -87,8 +107,21 @@ int main(void)
     assert(pixel(787, 166) == CDJ350_FL_WHITE);   /* BPM decimal */
     assert(pixel(875, 42) == CDJ350_FL_RED);      /* range frame */
     assert(pixel(45, 145) == CDJ350_FL_WHITE);    /* auto cue */
-    assert(pixel(220, 222) == CDJ350_FL_WHITE);   /* row 1, A */
-    assert(pixel(213, 287) == CDJ350_FL_WHITE);   /* row 2, > */
+    assert(pixel(220, 222) == CDJ350_FL_OFF);     /* text without its cells is not on the glass */
+
+    /* An L in every cell, one at a time: MAIN's phase meter pattern. */
+    for (unsigned n = 0; n < 26; n++) {
+        const uint8_t l[5] = {0x1f, 0x42, 0x08, 0x21, 0x04};
+        int x = 213 + n / 2 * 45, y = 222 + n % 2 * 65;
+        Cdj350Display one = {0};
+
+        feed_cell(&one, n % 2, n / 2, l);
+        cdj350_fl_render(&canvas, &one);
+        assert(pixel(x, y) == CDJ350_FL_WHITE);           /* top left */
+        assert(pixel(x + 28, y) == CDJ350_FL_OFF);        /* top right */
+        assert(pixel(x + 28, y + 42) == CDJ350_FL_WHITE); /* bottom right */
+    }
+    cdj350_fl_render(&canvas, &state);
 
     assert(pixel(45, 216) == CDJ350_FL_OFF);    /* INFO dark before page 5 changes */
     assert(pixel(610, 74) == CDJ350_FL_OFF);    /* LOCK dark before page 4 changes */
