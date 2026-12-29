@@ -2414,7 +2414,8 @@ step_one_cold(Dsp56300 *d, const DspInsn *ins, uint32_t pc, uint32_t *next_pc_ou
         unsigned reg = (ins->a >> 3) & 0xFu;
         bool y = ins->alu & 1;
         bool w = (ins->alu >> 1) & 1;
-        uint32_t addr = (d->r[rn] + (int32_t)ins->imm) & DSP_MASK24;
+        /* The displacement is added with Mn's arithmetic, like (Rn+Nn). */
+        uint32_t addr = agu_add(d, rn, (int32_t)ins->imm);
 
         if (w) {
             write_reg6(d, reg, y ? mem_read_y(d, addr) : mem_read_x(d, addr));
@@ -2516,7 +2517,7 @@ step_one_cold(Dsp56300 *d, const DspInsn *ins, uint32_t pc, uint32_t *next_pc_ou
     }
 
     case DSP_OP_MOVE_LONGDISP: {
-        uint32_t addr = (d->r[ins->alu] + dsp_ext(d, pc)) & DSP_MASK24;
+        uint32_t addr = agu_add(d, ins->alu, sext24(dsp_ext(d, pc)));
         bool y = (ins->a & 0x80u) != 0;
         unsigned reg = ins->a & 0x3Fu;
 

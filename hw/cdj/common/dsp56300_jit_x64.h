@@ -2295,11 +2295,7 @@ static void je_emit_linear_op(JitEmit *e, Dsp56300 *d, const DspInsn *ins,
         unsigned reg = (ins->a >> 3) & 0xFu;
         bool space_y = (ins->alu & 1u) != 0;
         bool w = ((ins->alu >> 1) & 1u) != 0;
-        je_load32(e, JR_RSI, JIT_D_REG, (int32_t)(offsetof(Dsp56300, r) + rn * 4u));
-        if ((int32_t)ins->imm != 0) {
-            je_alu32_ri(e, 0, JR_RSI, (int32_t)ins->imm);
-        }
-        je_alu32_ri(e, 4, JR_RSI, 0xFFFFFF);
+        je_agu_add_imm(e, d, JR_RSI, rn, (int32_t)ins->imm);
         if (w) {
             je_mem_read_dyn(e, space_y, JR_RBP, JR_RSI);
             je_write_reg6_fast(e, reg, JR_RBP, JR_RDX);
