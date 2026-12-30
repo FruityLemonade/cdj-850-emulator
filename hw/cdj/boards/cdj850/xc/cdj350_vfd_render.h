@@ -32,22 +32,16 @@ static inline uint32_t cdj350_fl_light(bool on)
     return on ? CDJ350_FL_WHITE : CDJ350_FL_OFF;
 }
 
-static inline void cdj350_fl_text(FlCanvas *canvas, const char rows[2][17])
+static inline void cdj350_fl_cells(FlCanvas *canvas, const Cdj350Display *s)
 {
     for (unsigned r = 0; r < 2; r++) {
-        for (unsigned col = 0; col < 16; col++) {
-            unsigned char ch = rows[r][col] ? rows[r][col] : ' ';
-
-            for (int y = 0; y < 7; y++) {
-                uint8_t bits = fl_glyph(ch, y);
-                if (ch == '<' || ch == '>') {
-                    int bit = y < 4 ? y : 6 - y;
-                    bits = 1u << (ch == '>' ? 4 - bit : bit);
-                }
-                for (int x = 0; x < 5; x++) {
+        for (unsigned col = 0; col < CDJ350_FL_CELLS; col++) {
+            for (unsigned y = 0; y < 7; y++) {
+                for (unsigned x = 0; x < 5; x++) {
                     fl_rect(canvas, 213 + col * 45 + x * 7,
                             222 + r * 65 + y * 7, 5, 5,
-                            cdj350_fl_light(bits & (16u >> x)));
+                            cdj350_fl_light(cdj350_cell_dot(s->cells[r][col],
+                                                            x, y)));
                 }
             }
         }
@@ -165,7 +159,7 @@ static inline void cdj350_fl_render(FlCanvas *canvas, const Cdj350Display *s)
 
     cdj350_fl_playing(canvas, status);
     cdj350_fl_tempo(canvas, tempo, bpm, status[1]);
-    cdj350_fl_text(canvas, s->rows);
+    cdj350_fl_cells(canvas, s);
 }
 
 #endif
