@@ -122,16 +122,16 @@ int main(int c, char **v)
     if (c < 10) return 1;
     FILE *f = fopen(v[1], "rb"); size_t z = fread(M, 1, SIZE, f); fclose(f); low = ~0u;
     u init = strtoul(v[2], 0, 16), push = strtoul(v[3], 0, 16), pull = strtoul(v[4], 0, 16), st = strtoul(v[5], 0, 16), buf = BASE + SIZE - 8192; int hops = atoi(v[9]); if (c > 10) fill = atoi(v[10]);
-    FILE *i = fopen(v[7], "rb"), *o = fopen(v[8], "wb"); int16_t b[2 * HOP]; int n = 0; uint64_t t = 0, tp = 0, worst = 0, w1 = 0, w2 = 0, last8[8] = { 0 }, w8 = 0;
+    FILE *i = fopen(v[7], "rb"), *o = fopen(v[8], "wb"); int16_t b[2 * HOP]; int n = 0; uint64_t t = 0, tp = 0, worst = 0, w1 = 0, w2 = 0, last8[8] = { 0 }, w8 = 0; double late = 0, most = 0;                     /* how far the work falls behind real time: the output buffer it needs */
     call(init, st, (u)atoi(v[6])); cyc = ins = imiss = dmiss = wb = 0;
     for (int h = 0; h < hops; h++) {
         uint8_t *P = ptr(st + 8, 4); int p = P[0] << 24 | P[1] << 16 | P[2] << 8 | P[3]; uint64_t k = 0;
         while (n < p / HOP + 33) { if (fread(b, 4, HOP, i) < HOP) goto end; for (int j = 0; j < 2 * HOP; j++) { ptr(buf, 2)[2 * j] = b[j] >> 8; ptr(buf, 2)[2 * j + 1] = b[j]; } uint64_t q = call(push, st, buf); n++; k += q; tp += q; if (q > w1) w1 = q; }
         uint64_t q = call(pull, st, buf); k += q; if (q > w2) w2 = q; for (int j = 0; j < 2 * HOP; j++) b[j] = ptr(buf, 2)[2 * j] << 8 | ptr(buf, 2)[2 * j + 1]; fwrite(b, 4, HOP, o);
-        if (h > 0) { t += k; if (k > worst) worst = k; last8[h & 3] = k; uint64_t e = 0; for (int j = 0; j < 4; j++) e += last8[j]; if (e > w8) w8 = e; } else tp = 0, ins = imiss = dmiss = wb = 0, cyc = 0, worst = w1 = 0;
+        if (h > 0) { t += k; if (k > worst) worst = k; last8[h & 3] = k; uint64_t e = 0; for (int j = 0; j < 4; j++) e += last8[j]; if (e > w8) w8 = e; late += (double)k - HOP / 44100. * 200e6; if (late < 0) late = 0; if (late > most) most = late; } else tp = 0, ins = imiss = dmiss = wb = 0, cyc = 0, worst = w1 = 0;
     }
-end:; double B = HOP / 44100. * 200e6; printf("average %.1f%% of 200 MHz (input side %.1f%%), worst 11.6 ms %.1f%%, longest push %.2f ms, longest pull %.2f ms | per hop: %.0f instructions, %.0f code misses, %.0f data misses, %.0f write-backs | image %zu bytes, stack %u\n",
-        100. * t / (hops - 1) / B, 100. * tp / (hops - 1) / B, 100. * w8 / 4 / B, w1 / 200e3, w2 / 200e3, (double)ins / hops, (double)imiss / hops, (double)dmiss / hops, (double)wb / hops, z, BASE + SIZE - 64 - low);
+end:; double B = HOP / 44100. * 200e6; printf("average %.1f%% of 200 MHz (input side %.1f%%), worst 11.6 ms %.1f%%, buffer needed %.1f ms, longest push %.2f ms, longest pull %.2f ms | per hop: %.0f instructions, %.0f code misses, %.0f data misses, %.0f write-backs | image %zu bytes, stack %u\n",
+        100. * t / (hops - 1) / B, 100. * tp / (hops - 1) / B, 100. * w8 / 4 / B, most / 200e3, w1 / 200e3, w2 / 200e3, (double)ins / hops, (double)imiss / hops, (double)dmiss / hops, (double)wb / hops, z, BASE + SIZE - 64 - low);
 #ifdef PROF
     for (u j = 0; j < SIZE / 2; j++) if (prof[j]) fprintf(stderr, "%x %.1f\n", BASE + 2 * j, (double)prof[j] / hops);
 #endif

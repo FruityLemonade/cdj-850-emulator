@@ -14,6 +14,9 @@ enum { FL = 1, FM = 2, FT = 4, SL = 8, SM = 16, ST = 32, CO = 64, ED = 128, DONE
 #define DBG(...)
 #endif
 #define LIM (32440 * 8)
+#ifndef VMAX
+#define VMAX 81920            /* above +25 % voices are left to the joins: the vocoder would cost too much there */
+#endif
 #define YD 31
 #define TOPB 382
 #define BSH 4
@@ -170,7 +173,7 @@ static void sections(S *s, int32_t upto)                                        
 {
     while (s->secs < s->np) { Pin *p = &s->pin[s->secs & 255]; if (p->t > upto) break; int prev = s->secs ? s->pin[(s->secs - 1) & 255].voice : 0;
         if (p->fl & (SL | SM | ST)) { int j = s->secs + 1; int32_t lim = MIN(s->n * HOP - 6144, p->t + 100000), e = lim; for (; j < s->np && s->pin[j&255].t < lim; j++) if (s->pin[j&255].fl & (SL | SM | ST)) { e = s->pin[j&255].t; break; }
-            int vv = e - p->t > 26000 ? voiced(s, p->t, e) : -1; DBG(p->t, e, vv, p->fl); p->voice = e - p->t > 52920 && vv > VTHR; if (p->voice != prev || p->voice) p->fl |= ED; }
+            int vv = e - p->t > 26000 ? voiced(s, p->t, e) : -1; DBG(p->t, e, vv, p->fl); p->voice = s->rate <= VMAX && e - p->t > 52920 && vv > VTHR; if (p->voice != prev || p->voice) p->fl |= ED; }
         else p->voice = prev;
         s->secs++; }
 }
