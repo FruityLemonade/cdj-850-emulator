@@ -12,7 +12,7 @@ Loop: blind review of rendered clips, a coder fixes the criticisms, the clips ar
 | Option 2, waveform matching | `algs.wsola2(x, rate, wp=10)` | first in review 1, near tie for second in review 2 |
 | Option 3, phase vocoder | `algs.pv2(x, rate, split_reset=True)` | tied last: soft attacks |
 | Combined bands | `algs.hybrid2(x, rate, fc=150)` | tied last, dropped |
-| Planned splicing | `algs2.cand1(x, rate)` | **first in reviews 2 and 3, current candidate** |
+| Planned splicing | `algs2.cand1(x, rate)` | **first in reviews 2, 3 and 4, current candidate** |
 | Planned splicing, spectral join below 1 kHz | `algs2.cand2(x, rate)` | near tie for second in review 2: weaker mids and some hits |
 
 `reviews/` holds each review and coder report. Nobody has judged the versions by ear yet.
@@ -37,7 +37,7 @@ them there and adjust the paths. Python needs numpy, scipy, numba and soundfile.
   addressing fix of PR 92, or stock sounds worse than a real deck. The output has left and right swapped.
 - **Clips:** `render.py` (tempo) and `key.py` (key shift: stretch by the inverse ratio, then resample).
   `blind.py` gives them random letters for a reviewer. `round2.py` renders and letters round 2,
-  with Rubber Band (`pip install pedalboard`) as a yardstick; `round3.py` does the vocal break.
-- **Measures:** `ev.py` and `mets.py`; the reviewer's own are in `review/`, `review2/` and `review3/`; `syn.py` uses synthetic tones.
+  with Rubber Band (`pip install pedalboard`) as a yardstick; `round3.py` does the vocal break and `round4.py` adds Bass apart, built with gcc from their repository.
+- **Measures:** `ev.py` and `mets.py`; the reviewer's own are in `review/`, `review2/`, `review3/` and `review4/`; `syn.py` uses synthetic tones.
 
 Tracks, clips and firmware are private: never commit them.

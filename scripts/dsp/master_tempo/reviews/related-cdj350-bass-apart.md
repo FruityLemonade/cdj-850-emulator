@@ -1,6 +1,7 @@
 # Related work: "Bass apart" (irvingjrrr-debug/cdjs-350-mod, 9de82dc, read 2026-12-30)
 
-GPL-2.0-or-later, as here. Read only: their code has not been run on our tracks.
+GPL-2.0-or-later, as here. Their C code was run on our four tracks for `round-4-bass-apart.md`: blind, it ranked
+below `cand1`, level with stock, mainly for level holes near its 630 Hz band join.
 
 - **Method:** waveform splicing, like `cand1`, but split at 600 Hz. Treble repeats are short (about 7 ms), bass
   about 14 ms, treble avoids repeating or skipping a hit (rise above 2 kHz), and a badly matching crossfade gets
@@ -15,5 +16,5 @@ GPL-2.0-or-later, as here. Read only: their code has not been run on our tracks.
 Ideas to take over
 1. Move the stretch to the MAIN CPU; the CDJ-850 has the same CPU, DSP and SDRAM. Key shift could then be: MAIN
    stretches, the DSP changes the speed without Master Tempo (our inference, untested).
-2. Shorter treble repeats when slowing down, and judge slow tempos first.
+2. Keep all bands together, as `cand1` does. Shorter treble repeats when slowing down, and judge slow tempos first.
 3. Their early-exit, quarter-rate search is a model for shrinking `cand1`.
