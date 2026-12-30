@@ -242,6 +242,7 @@ You can try USBdjLink against the emulated deck: the emulator's USB-B port can r
 
 ## Documentation
 
+- [Contributing](CONTRIBUTING.md): where things go and what a pull request needs
 - [CDJ-850 reverse engineering & modding](https://github.com/FruityLemonade/cdj-850-mods/blob/main/docs/cdj850-modding.md): memory map, flash container (`C850MAIN.UPD`), bootloader checksums, SCIF1 panel protocol, DSP56371 SHI/ESAI pipeline, SDRAM layout, and mod hooks
 - [CDJ-850 service manual reference](docs/cdj850-service-manual.md): hardware IC/board mappings, SH7263 & Panel CPU pin maps, user settings in flash, error codes, service modes, and signal levels
 - [CDJ-350 bring-up and panel protocol](docs/cdj350.md): `C350MAIN.UPD` container, SCIF1 panel link, VFD/indicator pages, lamp bits, and `cdj350` machine notes
