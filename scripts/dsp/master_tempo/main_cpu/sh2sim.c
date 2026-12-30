@@ -82,8 +82,8 @@ static void step(void)
         case 0xf1: for (int k = n; k <= 15; k++) if (k == 15 || 1) { u v = k == 15 ? pr : r[k]; (void)v; } break;
         case 0xf0: if (n == 15) { r[15] -= 4; S(r[15], 4, pr); cyc++; } for (int k = n == 15 ? 14 : (int)n; k >= 0; k--) { r[15] -= 4; S(r[15], 4, r[k]); cyc++; } return;
         case 0xf4: for (int k = 0; k <= (n == 15 ? 14 : (int)n); k++) { r[k] = L(r[15], 4); r[15] += 4; cyc++; } if (n == 15) { pr = L(r[15], 4); r[15] += 4; cyc++; } return;
-        case 0x91: T = 1; if ((s)r[n] > 127) r[n] = 127; else if ((s)r[n] < -128) r[n] = -128; else T = 0; return; case 0x95: T = 1; if ((s)r[n] > 32767) r[n] = 32767; else if ((s)r[n] < -32768) r[n] = -32768; else T = 0; return;
-        case 0x81: T = r[n] > 255; if (T) r[n] = 255; return; case 0x85: T = r[n] > 65535; if (T) r[n] = 65535; return;
+        /* clips/clipu set the CS bit, never T */ case 0x91: if ((s)r[n] > 127) r[n] = 127; else if ((s)r[n] < -128) r[n] = -128; return; case 0x95: if ((s)r[n] > 32767) r[n] = 32767; else if ((s)r[n] < -32768) r[n] = -32768; return;
+        case 0x81: if (r[n] > 255) r[n] = 255; return; case 0x85: if (r[n] > 65535) r[n] = 65535; return;
         case 0x8b: S(r[n], 1, r[0]); r[n]++; return; case 0x9b: S(r[n], 2, r[0]); r[n] += 2; return; case 0xab: S(r[n], 4, r[0]); r[n] += 4; return;
         case 0xcb: r[n]--; r[0] = L(r[n], 1); ld = 0; return; case 0xdb: r[n] -= 2; r[0] = L(r[n], 2); ld = 0; return; case 0xeb: r[n] -= 4; r[0] = L(r[n], 4); ld = 0; return;
         } break;

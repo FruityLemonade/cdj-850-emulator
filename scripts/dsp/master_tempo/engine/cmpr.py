@@ -7,7 +7,7 @@ def one(a):
         else: L.FAST[0]=1; y=blend(x,r,cons=7,ov=4,opt=dict(lev=False,adv=True),sumlev=()); np.save(f,y.astype(np.float32))
         i=''
     else:
-        g=f'/tmp/en/s_{t}'; z=np.r_[x,np.zeros((3*SR,2))]; np.clip(np.round(z*32768),-32768,32767).astype('<i2').tofile(f'{g}_{r}.raw'); i=subprocess.run(['/tmp/en/host',repr(r),f'{g}_{r}.raw',f'{g}_{r}_o.raw'],capture_output=True,text=True).stderr.strip(); y=load(f'{g}_{r}_o.raw')[187:]
+        g=f'/tmp/en/s_{t}'; z=np.r_[x,np.zeros((3*SR,2))]; np.clip(np.round(z*32768),-32768,32767).astype('<i2').tofile(f'{g}_{r}.raw'); i=subprocess.run(['/tmp/en/host',repr(r),f'{g}_{r}.raw',f'{g}_{r}_o.raw'],capture_output=True,text=True).stderr.strip(); y=load(f'{g}_{r}_o.raw')[159:]
     m=int(len(x)/r)-SR//2; y=y[:m]; p=report(x,y,r); k=[streak(x,y,r,*b)[0] for b in((400,1000),(1000,2500),(2500,6000))]
     lv=[10*np.log10((env(y,b)**2).mean()/(env(x,b)**2).mean()) for b in((40,120),(120,250),(250,450),(450,1000),(1000,2500),(2500,4000),(4000,7000),(7000,14000))]
     return t,r,n,p,k,pulse(x,y,1000,2500),lv,i
