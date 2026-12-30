@@ -7,17 +7,17 @@
  *          The bass runs through a phase vocoder at 1/16 rate. Passages of voices and held notes run 350 Hz - 7 kHz through a vocoder at half rate.
  * A vocoder that has to start afresh at a hit gets the source itself as its next frames, so the clock of its frames never changes. */
 #include "tab.h"
-enum { HOP = 128, XB = 18, XM = (1 << XB) - 1, LB = 14, LM = (1 << LB) - 1, HB = 12, HM = (1 << HB) - 1, MM = (1 << 17) - 1, G25 = 110, G10 = 441, V25 = 1102, SRr = 44100, DLY = 64, AHEAD = 120000 };
+enum { HOP = 128, XB = 18, XM = (1 << XB) - 1, LB = 14, LM = (1 << LB) - 1, HB = 11, HM = (1 << HB) - 1, MM = (1 << 17) - 1, G25 = 110, G10 = 441, V25 = 1102, SRr = 44100, DLY = 64, AHEAD = 120000 };
 enum { FL = 1, FM = 2, FT = 4, SL = 8, SM = 16, ST = 32, CO = 64, ED = 128, DONE = 256 };
 #define MH(a,b) ((int32_t)(((int64_t)(a) * (b)) >> 32))
 #ifndef DBG
 #define DBG(...)
 #endif
 #ifndef LIM
-#define LIM (32440 * 8)
+#define LIM (36333 * 8)       /* 1 dB over what comes out: the last bit is rounded off, not turned down */
 #endif
 #ifndef LK
-#define LK 2                  /* blocks; output delay is 31 + LK * 128 = 287 samples */
+#define LK 2                  /* blocks; output delay is 59 + LK * 128 = 315 samples */
 #endif
 #ifndef LREL
 #define LREL 4
@@ -28,9 +28,13 @@ enum { FL = 1, FM = 2, FT = 4, SL = 8, SM = 16, ST = 32, CO = 64, ED = 128, DONE
 #ifndef STEER
 #define STEER 317000000      /* most a phase may lean in one bass frame: 0.46 rad */
 #endif
+#define KNEE 28547
+#ifndef STEERL
+#define STEERL (STEER / 7)
+#endif
 #define NOV 0x7fffffff
-#define YD 31
-#define TOPB 382
+#define YD 59
+#define TOPB 254
 #define BSH 4
 #ifndef VTHR
 #define VTHR 140
@@ -51,8 +55,8 @@ typedef struct { int n, na, p, o; uint32_t rate, inv; int32_t lastnew;
     int32_t cs_, os_; Item cur, old; int fade;
     /* limiter and mix */
     int32_t dl[2][256], dn2[2][1024], wmix, gain, lg[8], lm[8], hold, ln; int32_t dn[2][64], vd[2][64]; int16_t dq[2][96]; int hw;
-    V v, b; uint16_t pk[513]; int32_t P[513], Rr[513], Ri[513], bRr[129], bRi[129]; int mode; int vst; int nR, nC;
-    int32_t A_[4][2048], Bb[2048], bA[4][512], ov[2][2048], ob[2][512], hr[2][HM + 1], lr[2][LM + 1]; int hrw;
+    V v, b; uint16_t pk[257]; int32_t P[257], Rr[257], Ri[257], bRr[129], bRi[129]; int mode; int vst; int nR, nC;
+    int32_t A_[4][1024], Bb[1024], bA[4][512], ov[2][1024], ob[2][512], hr[2][HM + 1], lr[2][LM + 1]; int hrw;
     int16_t hm[MM / 2 + 1]; int16_t x[2 * (XM + 1)]; } S;
 /* ---------------------------------------------------------------- arithmetic */
 #ifdef __sh__
@@ -80,7 +84,7 @@ static void fwd(int32_t *x, int lg)
         for (int32_t *q = b; q < b + 512; q += 8) { int32_t a = (q[0] >> 2) + (q[2] >> 2), c = (q[1] >> 2) + (q[3] >> 2), d = (q[0] >> 2) - (q[2] >> 2), f = (q[1] >> 2) - (q[3] >> 2), g = (q[4] >> 2) + (q[6] >> 2), h = (q[5] >> 2) + (q[7] >> 2), k = (q[4] >> 2) - (q[6] >> 2), l = (q[5] >> 2) - (q[7] >> 2); 
             q[0] = a + g; q[1] = c + h; q[4] = a - g; q[5] = c - h; q[2] = d + l; q[3] = f - k; q[6] = d - l; q[7] = f + k; }
         r4f(b, 4, 16, TW, 64); r4f(b, 16, 4, TW, 16); r4f(b, 64, 1, TW, 4); }
-    if (lg == 10) r4f(x, 256, 1, TW, 1);
+    if (lg == 9) { const int32_t *t = TW; int32_t *y = x + 512; for (int k = 0; k < 256; k++, t += 4, x += 2, y += 2) { int32_t u = y[0], v = y[1], a = MH(u, t[0]) - MH(v, t[1]), b = MH(u, t[1]) + MH(v, t[0]), c = x[0] >> 1, d = x[1] >> 1; x[0] = c + a; x[1] = d + b; y[0] = c - a; y[1] = d - b; } }
 }
 static void r4i(int32_t *x, int l, int cnt, const int32_t *t, int ts)
 {
@@ -98,7 +102,7 @@ static void bwd(int32_t *x, int lg)
         for (int32_t *q = b; q < b + 512; q += 8) { int32_t a = q[0] + q[2], c = q[1] + q[3], d = q[0] - q[2], f = q[1] - q[3], g = q[4] + q[6], h = q[5] + q[7], k = q[6] - q[4], l = q[7] - q[5];
             q[0] = a + g; q[1] = c + h; q[4] = a - g; q[5] = c - h; q[2] = d + l; q[3] = f - k; q[6] = d - l; q[7] = f + k; }
         r4i(b, 4, 16, TW, 64); r4i(b, 16, 4, TW, 16); r4i(b, 64, 1, TW, 4); }
-    if (lg == 10) r4i(x, 256, 1, TW, 1);
+    if (lg == 9) { const int32_t *t = TW; int32_t *y = x + 512; for (int k = 0; k < 256; k++, t += 4, x += 2, y += 2) { int32_t u = y[0], v = y[1], a = (MH(u, t[0]) + MH(v, t[1])) * 2, b = (MH(v, t[0]) - MH(u, t[1])) * 2, c = x[0], d = x[1]; x[0] = c + a; x[1] = d + b; y[0] = c - a; y[1] = d - b; } }
 }
 static void norm(int32_t *a, int32_t *b)                                                                   /* a + jb to length 2^29 */
 {
@@ -164,7 +168,7 @@ static int voiced(S *s, int32_t a, int32_t b)                                   
 void planned_init(S *s, int32_t rate)
 {
     for (uint32_t i = 0; i < sizeof *s / 4; i++) ((int32_t *)s)[i] = 0; s->rate = 65536 + rate; s->inv = (uint32_t)(((uint64_t)1 << 40) / s->rate); for (int i = 0; i < 4; i++) { s->v.A[i] = s->A_[i]; s->b.A[i] = s->bA[i]; }
-    s->v.lg = 10; s->v.H = 256; s->v.F = 33; s->v.ol = s->ov[0]; s->v.src = s->hr[0]; s->v.sm = HM; s->v.Rr = s->Rr; s->v.Ri = s->Ri; s->b.lg = 8; s->b.H = 64; s->b.F = 22; s->b.ol = s->ob[0]; s->b.src = s->lr[0]; s->b.sm = LM; s->b.Rr = s->bRr; s->b.Ri = s->bRi; s->b.B = s->v.B = s->Bb;
+    s->v.lg = 9; s->v.H = 128; s->v.F = 17; s->v.ol = s->ov[0]; s->v.src = s->hr[0]; s->v.sm = HM; s->v.Rr = s->Rr; s->v.Ri = s->Ri; s->b.lg = 8; s->b.H = 64; s->b.F = 22; s->b.ol = s->ob[0]; s->b.src = s->lr[0]; s->b.sm = LM; s->b.Rr = s->bRr; s->b.Ri = s->bRi; s->b.B = s->v.B = s->Bb;
     s->pin[0] = (Pin){ 0, 0, FL | FM | FT | SL | SM | ST, 0 }; s->np = 1; s->p = AHEAD; s->gain = 32768; s->pj = -1; s->hrw = -1; s->b.live = 1; s->b.c = 0; s->b.fresh = 1; s->mode = 0;
 }
 void planned_push(S *s, const int16_t *in)
@@ -240,17 +244,17 @@ static uint32_t loudn(S *s, int32_t at) { uint32_t e = 0; for (int i = -32; i < 
 static int32_t root(uint32_t x) { uint32_t r = 0, b = 1u << 30; while (b > x) b >>= 2; while (b) { if (x >= r + b) { x -= r + b; r = (r >> 1) + b; } else r >>= 1; b >>= 2; } return r; }  /* Q16 -> Q8 */
 static int32_t place(S *s, V *v, int h, int32_t c, int mask, int32_t nx, int half, int keep)
 { int32_t d = c - v->po[h], t; if (d < keep) t = v->pt[h] + d; else t = srctime(s, c, mask); return MAX(0, MIN(t, MAX(nx - half, v->pt[h] + MIN(half, keep)))); }
-static void fill22(S *s, int32_t from, int32_t to)                                                                        /* the source without bass at half rate, made only where a vocoder needs it; place k = source time 2k */
+static void fill22(S *s, int32_t from, int32_t to)                                                                        /* the source without bass at quarter rate, made only where a vocoder needs it; place k = source time 4k */
 {
-    if (s->hrw < from) s->hrw = from & ~63; int32_t L[128 + 24], R[128 + 24]; static int16_t a[2][128 + 24];
-    while (s->hrw < to) { high(s, 2 * s->hrw - 11, 128 + 24, L, R); for (int i = 0; i < 152; i++) { a[0][i] = L[i] >> 4; a[1][i] = R[i] >> 4; } for (int i = 0; i < 64; i++) { s->hr[0][(s->hrw + i) & HM] = dot(a[0] + 2 * i, H2, 24) >> 3; s->hr[1][(s->hrw + i) & HM] = dot(a[1] + 2 * i, H2, 24) >> 3; } s->hrw += 64; }
+    if (s->hrw < from) s->hrw = from & ~63; int32_t L[256 + 64], R[256 + 64]; static int16_t a[2][256 + 64];
+    while (s->hrw < to) { high(s, 4 * s->hrw - 32, 256 + 64, L, R); for (int i = 0; i < 320; i++) { a[0][i] = L[i] >> 4; a[1][i] = R[i] >> 4; } for (int i = 0; i < 64; i++) { s->hr[0][(s->hrw + i) & HM] = dot(a[0] + 4 * i, L4, 64) >> 3; s->hr[1][(s->hrw + i) & HM] = dot(a[1] + 4 * i, L4, 64) >> 3; } s->hrw += 64; }
 }
 static void look(V *v, int32_t at, int32_t *A)                                                              /* spectrum of both channels around a place */
-{ int n = 1 << v->lg; const int32_t *l = v->src, *r = l + v->sm + 1, *w = v->lg == 10 ? WIN10 : WIN8; const uint16_t *rv = v->lg == 10 ? REV10 : REV8; at -= n / 2; for (int i = 0; i < n; i++) { int j = (at + i) & v->sm; int32_t *a = A + 2 * rv[i], g = w[i]; a[0] = MH(l[j], g); a[1] = MH(r[j], g); } fwd(A, v->lg); }
+{ int n = 1 << v->lg; const int32_t *l = v->src, *r = l + v->sm + 1, *w = v->lg == 9 ? WIN9 : WIN8; const uint16_t *rv = v->lg == 9 ? REV9 : REV8; at -= n / 2; for (int i = 0; i < n; i++) { int j = (at + i) & v->sm; int32_t *a = A + 2 * rv[i], g = w[i]; a[0] = MH(l[j], g); a[1] = MH(r[j], g); } fwd(A, v->lg); }
 /* turn the phases of bins k0..k1 and lay the result out for the inverse. A: now, C: the frame before; the source moved by hs, the output by H */
 static void phase(S *s, V *v, int k0, int k1, const int32_t *A, const int32_t *C, int hs, const int32_t *eq, const int32_t *D, int vd)
 {
-    int n = 1 << v->lg, h = n / 2, H = v->H; int32_t *P = s->P, *B = v->B, *Rr = v->Rr, *Ri = v->Ri; const uint16_t *rv = v->lg == 10 ? REV10 : REV8; int np = 0; uint16_t *pk = s->pk; int e1 = MIN(k1 + 2, h), e0 = MAX(k0 - 2, 1);
+    int n = 1 << v->lg, h = n / 2, H = v->H; int32_t *P = s->P, *B = v->B, *Rr = v->Rr, *Ri = v->Ri; const uint16_t *rv = v->lg == 9 ? REV9 : REV8; int np = 0; uint16_t *pk = s->pk; int e1 = MIN(k1 + 2, h), e0 = MAX(k0 - 2, 1);
     if (hs != H) { const int32_t *a = A + 2 * e0, *b = A + 2 * (n - e0); for (int k = e0; k < e1; k++, a += 2, b -= 2) P[k] = (mag(a[0], a[1]) >> 1) + (mag(b[0], b[1]) >> 1); for (int k = MAX(k0, e0 + 2); k < MIN(k1, e1 - 2); k++) { int32_t q = P[k]; if (q > P[k-1] && q >= P[k+1] && q > P[k-2] && q >= P[k+2]) pk[np++] = k; } }
     uint32_t inv = hs > 0 ? (65536u + hs / 2) / hs : 0; int kk = k0, j = 0;
     do { int k = np ? pk[j] : k0, m = n - k, ke = j + 1 < np ? (k + pk[j+1]) / 2 + 1 : k1; int32_t qr = 1 << 29, qi = 0;
@@ -258,42 +262,42 @@ static void phase(S *s, V *v, int k0, int k1, const int32_t *A, const int32_t *C
             int32_t yr = MH(a[0], c[0]) + MH(a[1], c[1]) + MH(a2[0], c2[0]) + MH(a2[1], c2[1]), yi = MH(a[1], c[0]) - MH(a[0], c[1]) - MH(a2[1], c2[0]) + MH(a2[0], c2[1]);
             uint32_t d = ang(yr, yi), w0 = (uint32_t)k << (32 - v->lg); int32_t dev = (int32_t)(d - w0 * hs); uint32_t adv = w0 * H + (hs > 0 ? (uint32_t)(int32_t)(((int64_t)dev * inv) >> 16) * H : 0); int32_t c1, d1; turn(adv - d, &c1, &d1);
             qr = (MH(c1, Rr[k]) - MH(d1, Ri[k])) << 1; qi = (MH(c1, Ri[k]) + MH(d1, Rr[k])) << 1; norm(&qr, &qi);
-            if (vd != NOV && k >= 24) { const V *u = &s->v; int i = (k + 1) >> 1; int32_t w = w0 + (int32_t)(((int64_t)dev * inv) >> 16); turn((uint32_t)(((int64_t)w * vd) >> 3), &c1, &d1);      /* during voices: meet the voice vocoder in step */
+            if (vd != NOV && k >= 24) { const V *u = &s->v; int i = (k + 1) >> 1; int32_t w = w0 + (int32_t)(((int64_t)dev * inv) >> 16); turn((uint32_t)(((int64_t)w * vd) >> 2), &c1, &d1);      /* during voices: meet the voice vocoder in step */
                 int32_t tr = (MH(c1, u->Rr[i]) - MH(d1, u->Ri[i])) << 1, ti = (MH(c1, u->Ri[i]) + MH(d1, u->Rr[i])) << 1, psi = (int32_t)(ang(tr, ti) - ang(qr, qi)); psi = MAX(-STEER, MIN(STEER, psi)); turn(psi, &c1, &d1); int32_t t = (MH(c1, qr) - MH(d1, qi)) << 1; qi = (MH(c1, qi) + MH(d1, qr)) << 1; qr = t; }
             if (D) { four(D + 2*k, D + 2*m, c); yr = MH(a[0], c[0]) + MH(a[1], c[1]) + MH(a2[0], c2[0]) + MH(a2[1], c2[1]); yi = MH(a[0], c[1]) - MH(a[1], c[0]) - MH(a2[0], c2[1]) + MH(a2[1], c2[0]);      /* lean towards the part above the bass, so both meet in step */
-                int32_t psi = (int32_t)(ang(yr, yi) - ang(qr, qi)), lim = k >= 17 ? STEER : STEER / 7; if (yr | yi) { psi = MAX(-lim, MIN(lim, psi)); turn(psi, &c1, &d1); int32_t t = (MH(c1, qr) - MH(d1, qi)) << 1; qi = (MH(c1, qi) + MH(d1, qr)) << 1; qr = t; } } }
+                int32_t psi = (int32_t)(ang(yr, yi) - ang(qr, qi)), lim = k >= 17 ? STEER : STEERL; if (yr | yi) { psi = MAX(-lim, MIN(lim, psi)); turn(psi, &c1, &d1); int32_t t = (MH(c1, qr) - MH(d1, qi)) << 1; qi = (MH(c1, qi) + MH(d1, qr)) << 1; qr = t; } } }
         const int32_t *A1 = A + 2 * kk, *A2 = A + 2 * (n - kk); for (int i = kk; i < ke; i++, A1 += 2, A2 -= 2) { if (np) { Rr[i] = qr; Ri[i] = qi; } else { qr = Rr[i]; qi = Ri[i]; } int32_t g = eq[i], gr = MH(qr, g) << 2, gi = MH(qi, g) << 2;
             int32_t a_ = A1[0], c_ = A1[1], *o = B + 2 * rv[i]; o[0] = (MH(a_, gr) - MH(c_, gi)) << 2; o[1] = (MH(a_, gi) + MH(c_, gr)) << 2; a_ = A2[0]; c_ = A2[1]; o = B + 2 * rv[n - i]; o[0] = (MH(a_, gr) + MH(c_, gi)) << 2; o[1] = (MH(c_, gr) - MH(a_, gi)) << 2; }
         kk = ke; j++; } while (j < np);
 }
 static void back(V *v)                                                                                      /* inverse, window, add */
-{ int n = 1 << v->lg, h = n / 2, m = 2 * n - 1; int32_t *B = v->B; const uint16_t *rv = v->lg == 10 ? REV10 : REV8; const int32_t *w = v->lg == 10 ? WIN10 : WIN8; B[0] = B[1] = 0; B[2 * rv[h]] = B[2 * rv[h] + 1] = 0; bwd(B, v->lg); int32_t *l = v->ol, *r = l + 2 * n; int at = v->c - h; for (int i = 0; i < n; i++) { int j = (at + i) & m; int32_t g = v->gn ? MH(w[i], v->gn) << 2 : w[i]; l[j] += MH(B[2*i], g); r[j] += MH(B[2*i+1], g); } }
+{ int n = 1 << v->lg, h = n / 2, m = 2 * n - 1; int32_t *B = v->B; const uint16_t *rv = v->lg == 9 ? REV9 : REV8; const int32_t *w = v->lg == 9 ? WIN9 : WIN8; B[0] = B[1] = 0; B[2 * rv[h]] = B[2 * rv[h] + 1] = 0; bwd(B, v->lg); int32_t *l = v->ol, *r = l + 2 * n; int at = v->c - h; for (int i = 0; i < n; i++) { int j = (at + i) & m; int32_t g = v->gn ? MH(w[i], v->gn) << 2 : w[i]; l[j] += MH(B[2*i], g); r[j] += MH(B[2*i+1], g); } }
 /* start afresh at output place oa from source place ta: what is still to be played becomes the source itself. top: only above 3.2 kHz */
 static void restart(S *s, V *v, const Pin *p, int g, int u, int top)
 {
     int32_t oa = (p->o - g + u / 2) / u, ta = (p->t - g + u / 2) / u; v->pt[1] = p->t - g; v->po[1] = p->o - g; if (!top) v->pt[0] = v->pt[1], v->po[0] = v->po[1];
     int n = 1 << v->lg, m = 2 * n - 1; int32_t end = v->c - v->H + n / 2; if (oa < v->c - n / 2 - v->H) { ta += v->c - n / 2 - v->H - oa; oa = v->c - n / 2 - v->H; } if (v == &s->v) { fill22(s, MIN(ta - 32, ta + v->c - v->H - oa - n / 2), ta + (end - oa) + 32); }
-    const int32_t *sl = v->src; int32_t F = v->F, len = end - oa; static int32_t cov[1100]; static int16_t t1[1100 + 44], t2[1100 + 44]; const int32_t *w = v->lg == 10 ? WIN10 : WIN8;
+    const int32_t *sl = v->src; int32_t F = v->F, len = end - oa; static int32_t cov[1100]; static int16_t t1[1100 + 24], t2[1100 + 24]; const int32_t *w = v->lg == 9 ? WIN9 : WIN8;
     for (int i = 0; i < len; i++) cov[i] = 0; for (int32_t c = v->c - v->H; c > oa - n / 2; c -= v->H) { int a = MAX(0, oa - c + n / 2), b = MIN(n, end - c + n / 2); int32_t *q = cov + a + c - n / 2 - oa; for (; a < b; a++) *q++ += MH(w[a], w[a]) >> 1; }   /* how much of the frames made so far covers each place */
     for (int c = 0; c < 2; c++, sl += v->sm + 1) { int32_t *o = v->ol + c * 2 * n;
-        if (top) for (int i = 0; i < len + 44; i++) { t1[i] = o[(oa + i - 20) & m] >> 11; t2[i] = sl[(ta + i - 20) & v->sm] >> 11; }
-        for (int i = 0; i < len; i++) { int32_t *z = &o[(oa + i) & m], q, old = *z, keep = 0; if (top) { q = dot(t2 + i, H32, 44) >> 4; int32_t e = dot(t1 + i, H32, 44) >> 4; keep = old - e; old = e; } else q = sl[(ta + i) & v->sm];
+        if (top) for (int i = 0; i < len + 24; i++) { t1[i] = o[(oa + i - 10) & m] >> 11; t2[i] = sl[(ta + i - 10) & v->sm] >> 11; }
+        for (int i = 0; i < len; i++) { int32_t *z = &o[(oa + i) & m], q, old = *z, keep = 0; if (top) { q = dot(t2 + i, H32, 24) >> 4; int32_t e = dot(t1 + i, H32, 24) >> 4; keep = old - e; old = e; } else q = sl[(ta + i) & v->sm];
             q = MH(q, cov[i]); if (i < F) { int g = FADE[16 * 65 + (i * 64 + 32) / F]; q = (int32_t)(((int64_t)q * g + (int64_t)old * (32768 - g)) >> 15); } *z = keep + q; } }
     int b = top ? 1 : 0; for (int h = b; h < 2; h++) v->sp[h] = ta + (v->c - v->H - oa); v->fresh |= top ? 2 : 3; int k0 = top ? 149 : 0; for (int k = k0; k <= n / 2; k++) { v->Rr[k] = 1 << 29; v->Ri[k] = 0; }
 }
 /* the voice vocoder's frame, in four parts so that the work is even: prepare, second spectrum, phases, back */
 static void voice(S *s, int part)
 {
-    V *v = &s->v; int N = 1024;
-    if (part == 0) { v->c = (s->o + DLY) / 2 + 256 + N / 2 + 40; v->c &= ~255;                                   /* the frame that must be ready when the next four blocks are done */
-        int32_t lim = v->c - N / 2 + 64; for (int i = MAX(0, s->np - 200); i < s->np; i++) { Pin *p = &s->pin[i&255]; if ((p->o - G25) / 2 >= lim || p->fl & DONE) continue; int e = p->fl & (ED), r = p->fl & (SM | ST); int inv_ = p->voice || (e && v->live); p->fl |= DONE; if (!inv_) continue;
-            if (e || r) { if (!v->live) for (int k = 0; k < 4096; k++) ((int32_t *)s->ov)[k] = 0; v->live = 1; restart(s, v, p, G25, 2, 0); s->nR++; if (!p->voice) { v->live = 0; } } else if (p->fl & CO && v->live) { restart(s, v, p, G25, 2, 1); s->nC++; } }
+    V *v = &s->v; int N = 512;
+    if (part == 0) { v->c = (s->o + DLY) / 4 + 128 + N / 2 + 20; v->c &= ~127;                                   /* the frame that must be ready when the next four blocks are done */
+        int32_t lim = v->c - N / 2 + 32; for (int i = MAX(0, s->np - 200); i < s->np; i++) { Pin *p = &s->pin[i&255]; if ((p->o - G25) / 4 >= lim || p->fl & DONE) continue; int e = p->fl & (ED), r = p->fl & (SM | ST); int inv_ = p->voice || (e && v->live); p->fl |= DONE; if (!inv_) continue;
+            if (e || r) { if (!v->live) for (int k = 0; k < 2048; k++) ((int32_t *)s->ov)[k] = 0; v->live = 1; restart(s, v, p, G25, 4, 0); s->nR++; if (!p->voice) { v->live = 0; } } else if (p->fl & CO && v->live) { restart(s, v, p, G25, 4, 1); s->nC++; } }
         if (!v->live) return; int32_t nx = 0x3fffffff, ny = nx, a, z; for (int i = s->np - 1; i >= 0 && !(s->pin[i&255].fl & DONE); i--) { Pin *p = &s->pin[i&255]; if (p->fl & (SM | ST | ED)) nx = p->t - G25; if (p->fl & (SM | ST | ED | CO)) ny = p->t - G25; }
-        a = place(s, v, 0, 2 * v->c, SM | ST | ED, nx, N, V25 + G25); z = place(s, v, 1, 2 * v->c, SM | ST | ED, ny, N, 529 + G25); v->s[0] = a >> 1; v->s[1] = z >> 1; fill22(s, MIN(v->s[0], v->s[1]) - N / 2, MAX(v->s[0], v->s[1]) + N / 2 + 1);
+        a = place(s, v, 0, 4 * v->c, SM | ST | ED, nx, 2 * N, V25 + G25); z = place(s, v, 1, 4 * v->c, SM | ST | ED, ny, 2 * N, 529 + G25); v->s[0] = a >> 2; v->s[1] = z >> 2; fill22(s, MIN(v->s[0], v->s[1]) - N / 2, MAX(v->s[0], v->s[1]) + N / 2 + 1);
         look(v, v->s[0], v->A[0]); if (v->fresh & 1) look(v, v->sp[0], v->A[2]); return; }
     if (!v->live && part) return;
     if (part == 1) { if (v->s[1] != v->s[0]) look(v, v->s[1], v->A[1]); if (v->fresh & 2 && v->sp[1] != v->sp[0]) look(v, v->sp[1], v->A[3]); }
-    if (part == 2) { int32_t *A1 = v->s[1] != v->s[0] ? v->A[1] : v->A[0], *C1 = v->sp[1] != v->sp[0] ? v->A[3] : v->A[2]; int k = 149; phase(s, v, 1, k, v->A[0], v->A[2], v->s[0] - v->sp[0], GH, 0, NOV); phase(s, v, k, TOPB, A1, C1, v->s[1] - v->sp[1], GH, 0, NOV); for (int i = TOPB; i <= 1024 - TOPB; i++) { int32_t *o = v->B + 2 * REV10[i]; o[0] = o[1] = 0; } }
+    if (part == 2) { int32_t *A1 = v->s[1] != v->s[0] ? v->A[1] : v->A[0], *C1 = v->sp[1] != v->sp[0] ? v->A[3] : v->A[2]; int k = 149; phase(s, v, 1, k, v->A[0], v->A[2], v->s[0] - v->sp[0], GH, 0, NOV); phase(s, v, k, TOPB, A1, C1, v->s[1] - v->sp[1], GH, 0, NOV); for (int i = TOPB; i <= 512 - TOPB; i++) { int32_t *o = v->B + 2 * REV9[i]; o[0] = o[1] = 0; } }
     if (part == 3) { back(v); for (int i = 0; i < 2; i++) { int32_t *t = v->A[i]; v->A[i] = v->A[i + 2]; v->A[i + 2] = t; } v->sp[0] = v->s[0]; v->sp[1] = v->s[1]; v->fresh = 0; v->c += v->H; }
 }
 static int32_t where(S *s, int32_t c) { Item *q = &s->cur; for (int i = s->qr; i < s->qw && s->q[i & 15].o <= c; i++) q = &s->q[i & 15]; return s->po + 2048 < c && s->st > 1 ? -1 : q->s + c - q->o; }   /* source place the joins play at output time c */
@@ -305,7 +309,7 @@ static void bass(S *s)
     int32_t t = place(s, v, 0, c, vo ? SM | ST | ED : 0xffff, nx, 2048, V25 + G10); int32_t a = (t + 8) >> 4, w = srctime(s, c, vo ? SM | ST | ED : 0xffff); if (a < 0) a = 0; v->gn = 0;
     if (!vo && t < w - 16) { uint32_t l1 = loudn(s, MIN(w, nx - 353) >> 4), l0 = loud(s, a); if (l1 < l0) v->gn = root((uint32_t)(((uint64_t)l1 << 16) / (l0 + 1))) << 22; }                          /* a frame that must wait before a hit follows the level the bass really has there */
     
-    look(v, a, v->A[0]); if (v->fresh) look(v, v->sp[0], v->A[2]); int32_t *D = 0; if (!vo && a - v->sp[0] != v->H) { int32_t w = where(s, c); if (w >= 0) { D = v->A[1]; look(v, (w + 8) >> 4, D); } } int vd = NOV; if (vo && s->v.live && !s->v.fresh && a - v->sp[0] != v->H) vd = (8 * v->c - (s->v.c - s->v.H)) - (8 * a - s->v.sp[0]);
+    look(v, a, v->A[0]); if (v->fresh) look(v, v->sp[0], v->A[2]); int32_t *D = 0; if (!vo && a - v->sp[0] != v->H) { int32_t w = where(s, c); if (w >= 0) { D = v->A[1]; look(v, (w + 8) >> 4, D); } } int vd = NOV; if (vo && s->v.live && !s->v.fresh && a - v->sp[0] != v->H) vd = (4 * v->c - (s->v.c - s->v.H)) - (4 * a - s->v.sp[0]);
     phase(s, v, 1, 128, v->A[0], v->A[2], a - v->sp[0], GL, D, vd); back(v); int32_t *q = v->A[0]; v->A[0] = v->A[2]; v->A[2] = q; v->sp[0] = v->sp[1] = a; v->fresh = 0; v->c += v->H;
 }
 /* ---------------------------------------------------------------- output */
@@ -320,22 +324,22 @@ void planned_pull(S *s, int16_t *out)
         i += n; }
     /* bass back to full rate; both wait DLY samples in the line */
     int32_t *Y[2] = { L, R }; int z = o + DLY; for (int c = 0; c < 2; c++) { int32_t *b = s->ob[c], *y = Y[c], *d = s->dl[c]; for (int i = 0; i < HOP; i += 16) { int k = (z + i) >> 4; int32_t b0 = b[(k-1)&511], b1 = b[k&511], b2 = b[(k+1)&511], b3 = b[(k+2)&511]; const int32_t *p = UP16; for (int j = 0; j < 16; j++, p += 4) { int32_t v = MH(b0, p[0]) + MH(b1, p[1]) + MH(b2, p[2]) + MH(b3, p[3]); d[(z + i + j) & 255] = v; } b[(k - 2) & 511] = 0; } (void)y; }
-    /* voices: what the vocoder says minus what the joins say, below 7 kHz only */
-    int want = invoice(s, o - 132), any = want || s->wmix; int32_t *dn; 
-    { static int16_t f[2][HOP + 48], u[2][HOP / 2 + 10]; static int32_t yy[2][HOP + 64]; int32_t wm0 = s->wmix; if (!o) for (int c = 0; c < 2; c++) { for (int i = 0; i < 48; i++) f[c][HOP + i] = 0; for (int i = 0; i < 8; i++) u[c][HOP / 2 + i] = 0; for (int i = 0; i < 64; i++) yy[c][HOP + i] = 0; }
-      for (int c = 0; c < 2; c++) { int32_t *y = Y[c], *d = s->dl[c], *q = yy[c]; int16_t *g = f[c], *h = u[c]; for (int i = 0; i < 64; i++) q[i] = q[HOP + i]; for (int i = 0; i < HOP; i++) q[64 + i] = y[i]; for (int i = 0; i < 48; i++) g[i] = g[HOP + i]; for (int i = 0; i < HOP; i++) g[48 + i] = y[i] >> 4; for (int i = 0; i < 8; i++) h[i] = h[HOP / 2 + i];
-        /* place 48+i of g is time o+i; the filter is centred 23 places on, so h[8+i] is time o+2i-24 */
-        if (any) { int32_t *ov = s->ov[c]; for (int i = 0; i < HOP / 2; i++) { int32_t t = (o >> 1) + i - 12, v = ov[t & 2047]; v = (v >> 10) + (v >> 12) + (v >> 14) + (v >> 16); ov[(t - 40) & 2047] = 0; v -= dot(g + 2 * i + 1, L7, 48) >> 15; h[8 + i] = MAX(-32768, MIN(32767, v)); } }
-        else for (int i = 0; i < HOP / 2; i++) h[8 + i] = 0;
+    /* voices: what the vocoder says minus what the joins say, below 4.3 kHz only */
+    int want = invoice(s, o - 160), any = want || s->wmix; int32_t *dn; 
+    { static int16_t f[2][HOP + 64], u[2][HOP / 4 + 16]; static int32_t yy[2][HOP + 64]; int32_t wm0 = s->wmix; if (!o) for (int c = 0; c < 2; c++) { for (int i = 0; i < 64; i++) f[c][HOP + i] = 0; for (int i = 0; i < 16; i++) u[c][HOP / 4 + i] = 0; for (int i = 0; i < 64; i++) yy[c][HOP + i] = 0; }
+      for (int c = 0; c < 2; c++) { int32_t *y = Y[c], *d = s->dl[c], *q = yy[c]; int16_t *g = f[c], *h = u[c]; for (int i = 0; i < 64; i++) q[i] = q[HOP + i]; for (int i = 0; i < HOP; i++) q[64 + i] = y[i]; for (int i = 0; i < 64; i++) g[i] = g[HOP + i]; for (int i = 0; i < HOP; i++) g[64 + i] = y[i] >> 4; for (int i = 0; i < 16; i++) h[i] = h[HOP / 4 + i];
+        /* place 64+i of g is time o+i; h[16+i] is time o+4i-28 */
+        if (any) { int32_t *ov = s->ov[c]; for (int i = 0; i < HOP / 4; i++) { int32_t t = (o >> 2) + i - 7, v = ov[t & 1023]; v = (v >> 10) + (v >> 12) + (v >> 14) + (v >> 16); ov[(t - 28) & 1023] = 0; v -= dot(g + 4 * i + 4, L4, 64) >> 15; h[16 + i] = MAX(-32768, MIN(32767, v)); } }
+        else for (int i = 0; i < HOP / 4; i++) h[16 + i] = 0;
         int32_t wm = wm0, tgt = want ? 32768 : 0; q += 64 - YD;
         for (int i = 0; i < HOP; i++) { int32_t bs = d[(o + i - YD) & 255]; bs += (bs >> 2) + (bs >> 4) + (bs >> 6) + (bs >> 8); y[i] = q[i] + (bs >> BSH); }
-        if (any) for (int i = 0; i < HOP; i += 2) { if (wm != tgt) wm = wm < tgt ? MIN(tgt, wm + 124) : MAX(tgt, wm - 124); int32_t k = wm >> 1, a = dot(h + 1 + (i >> 1), U2A, 8) >> 14, b = dot(h + 2 + (i >> 1), U2B, 8) >> 14; y[i] += (a * k) >> 10; y[i + 1] += (b * k) >> 10; }
+        if (any) for (int i = 0; i < HOP; i += 4) { if (wm != tgt) wm = wm < tgt ? MIN(tgt, wm + 248) : MAX(tgt, wm - 248); int32_t k = wm >> 1; const int16_t *e = h + 1 + (i >> 2), *f = U4; for (int j = 0; j < 4; j++, f += 16) y[i + j] += ((dot(e, f, 16) >> 15) * k) >> 10; }
         s->wmix = wm; } }
     /* limiter: looks LK blocks ahead, so the level bends over about 6 ms and adds no audible edge; lets go slowly */
     int32_t pk = 0; for (int i = 0; i < HOP; i++) { int32_t a = ABS(L[i]), b = ABS(R[i]); a = MAX(a, b); if (a > pk) pk = a; }
     int n = s->ln++; int32_t m = pk > LIM ? (int32_t)(((int64_t)LIM << 15) / pk) : 32768, g0 = s->gain, to = 0; s->lg[n & 7] = 32768 - m;      /* stored as reductions, so a cleared state means none */
     for (int i = 1; i <= LK; i++) m = MIN(m, 32768 - s->lg[(n - i) & 7]);
     int32_t rel = 32768 - s->hold; rel += ((32768 - rel) >> LREL) + 1; m = MIN(m, rel); s->hold = 32768 - m; s->lm[n & 7] = 32768 - m; for (int i = 0; i < LK; i++) to += s->lm[(n - i) & 7]; to = 32768 - (to + LK - 1) / LK; int32_t st = to - g0;
-    for (int i = 0; i < HOP; i++) { int32_t k = g0 + ((st * (i + 1)) >> 7); int j = ((n & 7) << 7) + i, e = (j - LK * HOP) & 1023; for (int c = 0; c < 2; c++) { int32_t *y = Y[c], v; s->dn2[c][j] = y[i]; v = s->dn2[c][e]; if (k != 32768) v = MH(v, k << 15) << 2; v = (v + 4) >> 3; out[2*i+c] = v > 32767 ? 32767 : v < -32768 ? -32768 : v; } } s->gain = to;
+    for (int i = 0; i < HOP; i++) { int32_t k = g0 + ((st * (i + 1)) >> 7); int j = ((n & 7) << 7) + i, e = (j - LK * HOP) & 1023; for (int c = 0; c < 2; c++) { int32_t *y = Y[c], v; s->dn2[c][j] = y[i]; v = s->dn2[c][e]; if (k != 32768) v = MH(v, k << 15) << 2; v = (v + 4) >> 3; if (v > KNEE) { int32_t d = MIN(v - KNEE, 7786); v = KNEE + d - d * d / 15572; } else if (v < -KNEE) { int32_t d = MIN(-v - KNEE, 7786); v = -KNEE - d + d * d / 15572; } out[2*i+c] = v; } } s->gain = to;
     s->o += HOP; s->p = AHEAD + (int32_t)(((int64_t)s->o * s->rate) >> 16);
 }
