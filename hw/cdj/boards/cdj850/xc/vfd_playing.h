@@ -6,14 +6,15 @@
 #include <stdint.h>
 
 #define CDJ850_OVERVIEW_COLUMNS 100
-#define CDJ850_OVERVIEW_ROWS 5
+#define CDJ850_OVERVIEW_ROWS 9
 
 typedef struct Cdj850Playing {
     bool artist_known;
     bool title_info_known;
     char artist[256];
     bool waveform_known;
-    uint8_t waveform[CDJ850_OVERVIEW_COLUMNS];
+    /* Lit dots per column, bit CDJ850_OVERVIEW_ROWS - 1 at the top. */
+    uint16_t waveform[CDJ850_OVERVIEW_COLUMNS];
     bool strips_known;
     uint8_t memory[CDJ850_OVERVIEW_COLUMNS];
     uint8_t position[CDJ850_OVERVIEW_COLUMNS];

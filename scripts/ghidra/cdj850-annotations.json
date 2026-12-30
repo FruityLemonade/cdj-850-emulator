@@ -2040,7 +2040,7 @@
         {
           "address": "0c064cec",
           "type": "PRE",
-          "text": "Loads pool 0x0C064DD8 and calls panel_tx_waveform (0x0C0662AE). When zoomed (close, mid, or medium), waveform_tx_waveform packs all 100 bytes (0..15) from 0x0C9D1199 into 0x70..0x77 without truncating at zero bytes so true silence renders as 0 dots; overview calls stock 0x0C0662AE."
+          "text": "Loads pool 0x0C064DD8 and calls panel_tx_waveform (0x0C0662AE). When zoomed (close, mid, or medium), waveform_tx_waveform packs all 100 bytes (stock levels, and 126 = all nine dots) from 0x0C9D1199 into 0x70..0x77 without truncating at zero bytes so true silence renders as 0 dots; overview calls stock 0x0C0662AE."
         },
         {
           "address": "0c064cf2",
@@ -2785,7 +2785,7 @@
         {
           "address": "0c0ec838",
           "type": "PRE",
-          "text": "Pool word -> 0x0C0EB388, read only at 0x0C0EC73E (first call of player_state_tick). Shared UI mods redirect it to c850_ui_tick. USBdjLink recognizes USB+PC and replays the queued quantized Play edge here before stock key dispatch."
+          "text": "Pool word -> 0x0C0EB388, read only at 0x0C0EC73E (first call of player_state_tick). Shared UI mods redirect it to c850_ui_tick. Waveform reads the PWV3 of the loaded track from here: the UTF-16 path C:/PIONEER/USBANLZ/.../ANLZ0000.DAT is at +0x3C8 of the DB record returned by 0x0C073F7C [emu]. USBdjLink recognizes USB+PC and replays the queued quantized Play edge here before stock key dispatch."
         },
         {
           "address": "0c0eccb4",
