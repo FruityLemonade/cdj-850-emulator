@@ -275,8 +275,10 @@ static void cdj350_panel_adc_noise(uint8_t f[PANEL_FRAME_LEN])
     }
     if (every > 0) {
         unsigned step = (count++ / (unsigned)every) & 1 ? 4 : 0;
-        uint16_t tempo = (uint16_t)(MIN(f[5] << 8 | f[6], 0xFFFB) + step);
-        uint16_t centre = (uint16_t)(MIN(f[7] << 8 | f[8], 0xFFFB) + step);
+        unsigned tempo = f[5] << 8 | f[6], centre = f[7] << 8 | f[8];
+
+        tempo = (tempo < 0xFFFB ? tempo : 0xFFFB) + step;
+        centre = (centre < 0xFFFB ? centre : 0xFFFB) + step;
 
         f[5] = (uint8_t)(tempo >> 8);
         f[6] = (uint8_t)tempo;
