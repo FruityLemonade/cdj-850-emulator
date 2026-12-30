@@ -20,6 +20,8 @@ Loop: blind review of rendered clips, a coder fixes the criticisms, the clips ar
 
 See also `reviews/related-cdj350-bass-apart.md`: a similar method that runs on the MAIN CPU instead of the DSP.
 
+Key-shifted voices: `voice/` holds an optional tone correction, promising on vocals but harmful on synths (reviews 6 and 7 in its README).
+
 **Next steps**
 1. Julius listens. No firmware before that.
 2. Done: `cand1` slimmed for the MAIN CPU instead of the DSP, see `main_cpu/README.md`. Next is a hook in MAIN, tested in the emulator.

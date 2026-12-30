@@ -11,7 +11,7 @@ def env(P,N,q,it):
         C=np.fft.irfft(A,N,axis=1)*w; V=np.fft.rfft(C,axis=1).real
         A=np.maximum(L,V)
     return V
-def fix(y,r,N=1024,H=256,q=1.6,it=4,k=1.,lo=250,hi=8000,mx=9.,tau=15.,mode='all',info=False):
+def fix(y,r,N=1024,H=256,q=1.6,it=4,k=1.,lo=250,hi=8000,mx=9.,tau=15.,mode='all',level=0.,info=False):
     if y.ndim==1: y=np.stack([y,y],1)
     w=np.hanning(N+1)[:N]**.5; n=(len(y)-N)//H; idx=np.arange(n)[:,None]*H+np.arange(N)
     M=(y[:,0]+y[:,1])/2; S=(y[:,0]-y[:,1])/2; f=np.arange(N//2+1)*SR/N; out=np.zeros((len(y),2))
@@ -22,6 +22,9 @@ def fix(y,r,N=1024,H=256,q=1.6,it=4,k=1.,lo=250,hi=8000,mx=9.,tau=15.,mode='all'
     if tau:
         a=np.exp(-H/SR*1000/tau); g=G[0].copy()
         for i in range(n): g=a*g+(1-a)*G[i]; G[i]=g
+    if level:                                            # keep the loudness above 250 Hz, averaged over `level` ms
+        v=(f>250)&(f<10000); a=np.exp(-H/SR*1000/level); p0=P[:,v].sum(1); p1=(P[:,v]*10**(G[:,v]/10)).sum(1); s0=s1=1e-9
+        for i in range(n): s0=a*s0+p0[i]; s1=a*s1+p1[i]; G[i]-=up*dn*10*np.log10(s1/s0)
     g=10**(G/20)
     for F,sg in((FM*g,(1,1)),(FS*(g if mode=='all' else 1),(1,-1))):
         t=np.fft.irfft(F,N,axis=1)*w*H*2/N; o=np.zeros(len(y))
