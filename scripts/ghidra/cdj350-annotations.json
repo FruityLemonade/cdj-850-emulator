@@ -770,10 +770,6 @@
           "name": "loop_divide_prev_count"
         },
         {
-          "address": "0cd48ccc",
-          "name": "loop_out_frames"
-        },
-        {
           "address": "0cd48d7c",
           "name": "loop_in_frames"
         },
@@ -1280,7 +1276,7 @@
         {
           "address": "0c0d2b08",
           "type": "PRE",
-          "text": "K0.9 (wire w7 0x4000, '-') in the loop state saves the count and increments loop_divide_count up to 6, one halving per press. In play (state 3, 0x0C0D1A50/0x0C0D1BEA) either rocker half starts a 4-beat loop instead. Neither path writes the loop points (loop_in_frames 0x0CD48D7C, loop_out_frames 0x0CD48CCC). The count instead acts in the audio feeder through loop_divide_position (0x0C01662E). With the 128 BPM stick, count 1 made the kick repeat every half beat while the loop and time display stayed 4 beats [emu]."
+          "text": "K0.9 (wire w7 0x4000, '-') in the loop state saves the count and increments loop_divide_count up to 6, one halving per press. In play (state 3, 0x0C0D1A50/0x0C0D1BEA) either rocker half starts a 4-beat loop instead. Neither path writes the loop points (loop_in_frames 0x0CD48D7C, loop_out_frame 0x0C7E4D74). The count instead acts in the audio feeder through loop_divide_position (0x0C01662E). With the 128 BPM stick, count 1 made the kick repeat every half beat while the loop and time display stayed 4 beats [emu]."
         },
         {
           "address": "0c01635c",
@@ -1521,6 +1517,11 @@
           "address": "0c02d7c0",
           "type": "PLATE",
           "text": "browse_client_fetch_rows(client, &n, top, cursor, &count): fills the 8-row window through pool 0x0C02DA90 (db_client_render_request), one 0x114-byte row each. Scrolling inside the window sends no request [static + emu]."
+        },
+        {
+          "address": "0c0d1508",
+          "type": "PRE",
+          "text": "Manual LOOP OUT, state 3: 0x0CD48CCC (loop_out_cmd) gets the in frame here (0x0C7E4D4C, through getter 0x0C00693E) and 0x0CD48CD0 gets play_frame, to refuse an out before the in. The auto 4-beat loop (0x0C0CDF0E) puts its out frame in 0x0CD48CCC instead, so that word is scratch: read the applied out from loop_out_frame (0x0C7E4D74, getter 0x0C006944). [static]"
         }
       ]
     }
