@@ -258,8 +258,10 @@ void cdj850_panel_peer_set_model(CdjPanelModel model)
  * tempo slider and centre ADC low bytes, on bits 0x0C only: room for a real
  * ADC's noise, which is what keeps events coming on the unit. Adding 4 to
  * both words every other few transactions does that without moving the
- * slider against its centre. CDJ350_PANEL_NOISE=0 turns it off; =<n> steps
- * every n transactions (default 3).
+ * slider against its centre. A slider at the end of its travel is held just
+ * below 0xFFFF, as an ADC saturates: wrapped to 0 it would read as the other
+ * end. CDJ350_PANEL_NOISE=0 turns it off; =<n> steps every n transactions
+ * (default 3).
  */
 static void cdj350_panel_adc_noise(uint8_t f[PANEL_FRAME_LEN])
 {
@@ -271,9 +273,10 @@ static void cdj350_panel_adc_noise(uint8_t f[PANEL_FRAME_LEN])
 
         every = e ? (int)strtol(e, NULL, 0) : 3;
     }
-    if (every > 0 && (count++ / (unsigned)every) & 1) {
-        uint16_t tempo = (uint16_t)((f[5] << 8 | f[6]) + 4);
-        uint16_t centre = (uint16_t)((f[7] << 8 | f[8]) + 4);
+    if (every > 0) {
+        unsigned step = (count++ / (unsigned)every) & 1 ? 4 : 0;
+        uint16_t tempo = (uint16_t)(MIN(f[5] << 8 | f[6], 0xFFFB) + step);
+        uint16_t centre = (uint16_t)(MIN(f[7] << 8 | f[8], 0xFFFB) + step);
 
         f[5] = (uint8_t)(tempo >> 8);
         f[6] = (uint8_t)tempo;

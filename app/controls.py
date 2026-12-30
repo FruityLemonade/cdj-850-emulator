@@ -252,6 +252,9 @@ class WordSlider:
 
     DETENT = 0.015
     CENTRE = 0x8000
+    # The CDJ-350's panel adds up to 4 to the word, as an ADC's noise does, and
+    # a word that wraps to 0 reads as the other end of the slider.
+    MAX = 0xFFFB
 
     def __init__(self, send, off, invert=False):
         self.send = send
@@ -266,7 +269,7 @@ class WordSlider:
             pos = 0.5
         self.pos = pos
         eff = 1.0 - pos if self.invert else pos
-        word = round(eff * 0xFFFF)
+        word = min(round(eff * 0xFFFF), self.MAX)
         if word == self.sent:
             return
         if self.sent is None:

@@ -487,6 +487,15 @@ def test_cdj400_lamps_follow_the_tx_frame():
     link.close()
 
 
+def test_a_slider_at_its_end_leaves_room_for_the_panels_noise():
+    """The CDJ-350's panel adds up to 4; past 0xFFFF that would be the other end."""
+    import controls as C
+    for invert, end in ((False, 1.0), (True, 0.0)):
+        sent = []
+        C.WordSlider(sent.append, 5, invert=invert).set(end)
+        assert sent[-2:] == ["0x05:255:0:lvl", "0x06:251:0:lvl"]
+
+
 def test_cdj400_jog_slider_and_selector_report_where_the_board_reads_them():
     import controls as C
     face = FACE.load("cdj400")
