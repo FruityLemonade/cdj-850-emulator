@@ -123,6 +123,10 @@ static uint8_t fl_glyph(unsigned char ch, int row)
         return fl_alphabet[10 + ch - 'A'][row];
     }
     switch (ch) {
+    case 0xc4: case 0xd6: case 0xdc:
+        return row == 0 ? 10 : fl_alphabet[ch == 0xc4 ? 10 : ch == 0xd6 ? 24 : 30][row];
+    case 0xe4: case 0xf6: case 0xfc:
+        return row == 0 ? 10 : fl_lowercase[ch == 0xe4 ? 0 : ch == 0xf6 ? 14 : 20][row];
     case ' ': return 0;
     case '.': return row == 6 ? 4 : 0;
     case ':': return row == 2 || row == 5 ? 4 : 0;
@@ -143,6 +147,14 @@ static uint8_t fl_glyph(unsigned char ch, int row)
                       row == 1 || row == 3 ? 4 : 0;
     case '*': return row == 3 ? 31 : row == 2 || row == 4 ? 10 :
                      row == 1 || row == 5 ? 4 : 0;
+    case '=': return row == 2 || row == 4 ? 31 : 0;
+    case '|': return 4;
+    case '!': return row == 5 ? 0 : 4;
+    case 0xa9: case 0xad: case 0xae: return 0;
+    case 0x04: {
+        static const uint8_t star[] = {4,4,31,14,14,27,17};
+        return star[row];
+    }
     case '+': return row == 3 ? 14 : row >= 1 && row <= 5 ? 4 : 0;
     case '%': return row == 0 || row == 6 ? 17 : 1 << (row * 4 / 6);
     default: return row == 0 ? 14 : row == 1 ? 17 :
@@ -551,18 +563,23 @@ static void fl_pitch_range(FlCanvas *c, int range, bool active)
     }
 }
 
-/* Browser glyph widths measured in IMG_2292: [=4, I=3, ordinary
+/* 'j', 'k', '|' and the codes without dots (0xAD and others move the pen by
+ * one column) come from a video of every code between two '|' on the panel.
+ * Browser glyph widths measured in IMG_2292: [=4, I=3, ordinary
  * capitals=5. A single dark column separates cells. Keep the stored 5-bit
  * row masks, trimming their margins instead of stretching narrow glyphs. */
 static int fl_glyph_left(unsigned char ch)
 {
-    return ch == 'I' || ch == 'i' || ch == 'l' ? 1 : ch == '.' || ch == ':' ? 2 : 0;
+    return ch == 'I' || ch == 'i' || ch == 'l' ? 1 :
+           ch == '.' || ch == ':' || ch == '|' || ch == '!' ? 2 : 0;
 }
 
 static int fl_glyph_width(unsigned char ch)
 {
     switch (ch) {
-    case '[': case ']': case 'c': return 4;
+    case 0xa9: case 0xad: case 0xae: return 0;
+    case '|': case '!': return 1;
+    case '[': case ']': case 'c': case 'j': case 'k': return 4;
     case 'I': case 'i': case 'l': return 3;
     case ' ': return 2;
     case '.': case ':': return 1;
