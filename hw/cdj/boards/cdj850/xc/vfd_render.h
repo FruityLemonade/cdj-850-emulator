@@ -111,8 +111,48 @@ static const uint8_t fl_lowercase[26][7] = {
     {0,0,17,17,15,1,14}, {0,0,31,2,4,8,31},
 };
 
+/* Codes 0x80..0x9C: small capitals, read dot by dot from the same video as
+ * the widths below. The panel has no small digits. */
+static const uint8_t fl_small[29][7] = {
+    {0,0,0,0,0,17,31}, /* low bracket */
+    {0,8,28,28,20,20,0}, /* A */
+    {0,24,20,24,20,24,0}, /* B */
+    {0,12,16,16,16,12,0}, /* C */
+    {0,24,20,20,20,24,0}, /* D */
+    {0,24,16,24,16,24,0}, /* E */
+    {0,24,16,24,16,16,0}, /* F */
+    {0,28,16,20,20,28,0}, /* G */
+    {0,20,20,28,20,20,0}, /* H */
+    {0,16,16,16,16,16,0}, /* I */
+    {0,14,4,4,20,8,0}, /* J */
+    {0,20,20,24,20,20,0}, /* K */
+    {0,16,16,16,16,28,0}, /* L */
+    {0,20,28,20,20,20,0}, /* M */
+    {0,18,26,22,18,18,0}, /* N */
+    {0,8,20,20,20,8,0}, /* O */
+    {0,24,20,24,16,16,0}, /* P */
+    {0,8,20,20,20,10,0}, /* Q */
+    {0,24,20,24,20,20,0}, /* R */
+    {0,24,16,24,8,24,0}, /* S */
+    {0,28,8,8,8,8,0}, /* T */
+    {0,20,20,20,20,28,0}, /* U */
+    {0,20,20,20,20,8,0}, /* V */
+    {0,20,20,20,28,20,0}, /* W */
+    {0,20,20,8,20,20,0}, /* X */
+    {0,20,20,8,8,8,0}, /* Y */
+    {0,28,4,8,16,28,0}, /* Z */
+    {24,16,16,16,16,16,24}, /* [ */
+    {24,8,8,8,8,8,24}, /* ] */
+};
+static const uint8_t fl_small_width[29] = {
+    5,3,3,3,3,2,2,3,3,1,4,3,3,3,4,3,3,4,3,2,3,3,3,3,3,3,3,2,2
+};
+
 static uint8_t fl_glyph(unsigned char ch, int row)
 {
+    if (ch >= 0x80 && ch <= 0x9c) {
+        return fl_small[ch - 0x80][row];
+    }
     if (ch >= 'a' && ch <= 'z') {
         return fl_lowercase[ch - 'a'][row];
     }
@@ -578,6 +618,9 @@ static int fl_glyph_left(unsigned char ch)
 
 static int fl_glyph_width(unsigned char ch)
 {
+    if (ch >= 0x80 && ch <= 0x9c) {
+        return fl_small_width[ch - 0x80];
+    }
     switch (ch) {
     case 0xa9: case 0xad: case 0xae: return 0;
     case '|': case '!': return 1;
