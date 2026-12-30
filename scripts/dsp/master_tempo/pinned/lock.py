@@ -31,10 +31,10 @@ def tmap(T,rate,n,V):
         L=b-a; v=min(V,.6*L,.6*L/rate); X+=[a/rate,a/rate+v]; Y+=[a,a+v]
     return np.array(X),np.array(Y)
 u=lambda z:z/np.maximum(np.abs(z),1e-12)
-def pv(x,own,MX,MY,rate,n,N,ov,g,F,V,guard=True,ref=None,steer=0.,sf=180.,slo=0.):
+def pv(x,own,MX,MY,rate,n,N,ov,g,F,V,guard=True,ref=None,steer=0.,sf=180.,slo=0.,jit=0.):
     """own: this band's attacks (source times). g: how far ahead of the attack a new piece starts, F: crossfade"""
     H=N//ov; w=np.hanning(N+1)[:-1]; Pd=2*N+H; xp=np.pad(x,((Pd,Pd+N),(0,0))); out=np.zeros((n+4*N,2)); k=np.arange(N//2+1)
-    own=[t for t in own if t>g+SR//100]; A0=[-1e9]+[t-g for t in own]; fr=lambda s:np.fft.rfft(xp[s+Pd-N//2:s+Pd+N//2]*w[:,None],axis=0)
+    rng=np.random.default_rng(1); own=[t for t in own if t>g+SR//100]; A0=[-1e9]+[t-g for t in own]; fr=lambda s:np.fft.rfft(xp[s+Pd-N//2:s+Pd+N//2]*w[:,None],axis=0)
     for j,ta in enumerate(A0):
         tb=A0[j+1] if j+1<len(A0) else 1e12
         oa=0 if j==0 else (ta+g)/rate-g; ob=min(n,(tb+g)/rate-g if tb<1e11 else n)
@@ -45,7 +45,7 @@ def pv(x,own,MX,MY,rate,n,N,ov,g,F,V,guard=True,ref=None,steer=0.,sf=180.,slo=0.
             c=oa+i*H; s=np.interp(c,MX,MY) if j or c>0 else c*rate
             if j and c<oa+g+V: s=ta+(c-oa)
             if j==0: s=max(0,s)
-            sw=s; s=min(s,max(smax,(ta+(V+g if V+g<N/2 else N/2)) if j else 0)); s=int(round(s)); gn=1.
+            sw=s; s=min(s,max(smax,(ta+(V+g if V+g<N/2 else N/2)) if j else 0)); s=int(round(s-(rng.random()*jit*N if s<sw-1 and jit and s-jit*N>ta+N/2 else 0))); gn=1.
             if s<sw-1 and s+Pd-N//2>=0:                      # held frame: follow the level the band really has there
                 q=int(min(sw,tb-F)); h=N//8; l1=(xp[q+Pd-h:q+Pd+h]**2).mean(); l0=((xp[s+Pd-N//2:s+Pd+N//2]*w[:,None])**2).sum()/2/(w*w).sum(); gn=min(1.,np.sqrt((l1+1e-9)/(l0+1e-9)))
             if s+Pd+N//2>len(xp) or s+Pd-N//2-H<0: break
@@ -113,7 +113,7 @@ def fill(x,own,rate,n,g,F,V,Lm=20.,W=6.,att=8.,slack=3.,sur=0.,pen=.008,low=Fals
         if not last: z=z[:E-F]
         out[oa:oa+len(z)]+=z
     return out[:n]
-DEF=dict(slo=0.,lev=0.,steer=0.,sf=180.,steep=3.3,lam=0.,lowmid=False,how=('low','fill','fill'),allhi=False,lLm=28.,lW=14.,latt=10.,lsur=22.,lpen=.004,sur=0.,pen=.008,Lm=20.,W=6.,sl=3.,fc=(250,),N=(2048,512,512),ov=4,g=(10.,2.5,1.5),F=(8.,1.5,1.),V=25.,th=(6,6,5),rel=(.1,.1,.08))
+DEF=dict(jit=0.,msteer=None,slo=0.,lev=0.,steer=0.,sf=180.,steep=3.3,lam=0.,lowmid=False,how=('low','fill','fill'),allhi=False,lLm=28.,lW=14.,latt=10.,lsur=22.,lpen=.004,sur=0.,pen=.008,Lm=20.,W=6.,sl=3.,fc=(250,),N=(2048,512,512),ov=4,g=(10.,2.5,1.5),F=(8.,1.5,1.),V=25.,th=(6,6,5),rel=(.1,.1,.08))
 def pins(x,k):
     m=x.sum(1)/2; fc=k['fc'] or (350,); D=[detect(m,None,min(160,fc[0]),12,k['th'][0],k['rel'][0])]
     D.append(detect(m,250,2500,8,k['th'][1],k['rel'][1]))
@@ -129,7 +129,7 @@ def lock(x,rate,full=False,**kw):
     log=[]
     for b in range(nb)[::-1]:
         own=[t for t,p in zip(T,P) if (b==0 and (0 in p[1] or (k['lowmid'] and 1 in p[1]))) or (b==nb-1 and (2 in p[1] or nb==2 or k['allhi'])) or (0<b<nb-1 and 1 in p[1])]; how=k['how'][b]
-        if how=='pv': y=y+pv(B[b],own,MX,MY,rate,n,k['N'][b],k['ov'],k['g'][b]*G,int(k['F'][b]*G),k['V']*G,ref=(np.array([q[0] for q in sorted(log)]),np.array([q[1] for q in sorted(log)])) if log else None,steer=k['steer'],sf=k['sf'],slo=k['slo'])
+        if how=='pv': y=y+pv(B[b],own,MX,MY,rate,n,k['N'][b],k['ov'],k['g'][b]*G,int(k['F'][b]*G),k['V']*G,jit=k['jit'] if b else 0.,ref=(np.array([q[0] for q in sorted(log)]),np.array([q[1] for q in sorted(log)])) if log else None,steer=k['steer'] if b==0 or k['msteer'] is None else k['msteer'],sf=k['sf'],slo=k['slo'] if b==0 or k['msteer'] is None else k['msteer'])
         elif how=='low': y=y+fill(B[b],own,rate,n,k['g'][b]*G,int(k['F'][b]*G),k['V']*G,Lm=k['lLm'],W=k['lW'],att=k['latt'],sur=k['lsur'],pen=k['lpen'],lam=k['lam'],low=2 if k['fc'][0]>400 else 1)
         else: y=y+fill(B[b],own,rate,n,k['g'][b]*G,int(k['F'][b]*G),k['V']*G,Lm=k['Lm'],W=k['W'],slack=k['sl'],sur=k['sur'],pen=k['pen'],lam=k['lam'],log=log)
     if k['lev']:                                         # hold the level where the two paths meet
