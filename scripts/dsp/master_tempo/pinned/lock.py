@@ -27,8 +27,10 @@ def bands(x,fc,sp=3.3):
 def tmap(T,rate,n,V):
     """T: pinned source times. Returns arrays (out,src) of the piecewise-linear map"""
     X=[0.];Y=[0.]
-    for a,b in zip(T,list(T[1:])+[T[-1]+10*SR]):
+    for a,b in zip(T,list(T[1:])+[T[-1]+10*SR] if T else []):
         L=b-a; v=min(V,.6*L,.6*L/rate); X+=[a/rate,a/rate+v]; Y+=[a,a+v]
+    if T: X.append((T[-1]+600*SR)/rate); Y.append(T[-1]+600*SR)          # keep moving after the last hit
+    else: X.append(600*SR/rate); Y.append(600*SR)
     return np.array(X),np.array(Y)
 u=lambda z:z/np.maximum(np.abs(z),1e-12)
 def pv(x,own,MX,MY,rate,n,N,ov,g,F,V,guard=True,ref=None,steer=0.,sf=180.,slo=0.,jit=0.):
@@ -113,7 +115,7 @@ def fill(x,own,rate,n,g,F,V,Lm=20.,W=6.,att=8.,slack=3.,sur=0.,pen=.008,low=Fals
         if not last: z=z[:E-F]
         out[oa:oa+len(z)]+=z
     return out[:n]
-DEF=dict(jit=0.,msteer=None,slo=0.,lev=0.,steer=0.,sf=180.,steep=3.3,lam=0.,lowmid=False,how=('low','fill','fill'),allhi=False,lLm=28.,lW=14.,latt=10.,lsur=22.,lpen=.004,sur=0.,pen=.008,Lm=20.,W=6.,sl=3.,fc=(250,),N=(2048,512,512),ov=4,g=(10.,2.5,1.5),F=(8.,1.5,1.),V=25.,th=(6,6,5),rel=(.1,.1,.08))
+DEF=dict(f0=(),jit=0.,msteer=None,slo=0.,lev=0.,steer=0.,sf=180.,steep=3.3,lam=0.,lowmid=False,how=('low','fill','fill'),allhi=False,lLm=28.,lW=14.,latt=10.,lsur=22.,lpen=.004,sur=0.,pen=.008,Lm=20.,W=6.,sl=3.,fc=(250,),N=(2048,512,512),ov=4,g=(10.,2.5,1.5),F=(8.,1.5,1.),V=25.,th=(6,6,5),rel=(.1,.1,.08))
 def pins(x,k):
     m=x.sum(1)/2; fc=k['fc'] or (350,); D=[detect(m,None,min(160,fc[0]),12,k['th'][0],k['rel'][0])]
     D.append(detect(m,250,2500,8,k['th'][1],k['rel'][1]))
@@ -128,7 +130,7 @@ def lock(x,rate,full=False,**kw):
     k={**DEF,**kw}; x=np.asarray(x,float); P=pins(x,k); T=[p[0]-16 for p in P]; n=int(len(x)/rate)-SR//2; MX,MY=tmap(T,rate,n,k['V']*G); y=0; B=bands(x,k['fc'],k['steep']); nb=len(B)
     log=[]
     for b in range(nb)[::-1]:
-        own=[t for t,p in zip(T,P) if (b==0 and (0 in p[1] or (k['lowmid'] and 1 in p[1]))) or (b==nb-1 and (2 in p[1] or nb==2 or k['allhi'])) or (0<b<nb-1 and 1 in p[1])]; how=k['how'][b]
+        own=[t for t,p in zip(T,P) if (b==0 and (0 in p[1] or t in k['f0'] or (k['lowmid'] and 1 in p[1]))) or (b==nb-1 and (2 in p[1] or nb==2 or k['allhi'])) or (0<b<nb-1 and 1 in p[1])]; how=k['how'][b]
         if how=='pv': y=y+pv(B[b],own,MX,MY,rate,n,k['N'][b],k['ov'],k['g'][b]*G,int(k['F'][b]*G),k['V']*G,jit=k['jit'] if b else 0.,ref=(np.array([q[0] for q in sorted(log)]),np.array([q[1] for q in sorted(log)])) if log else None,steer=k['steer'] if b==0 or k['msteer'] is None else k['msteer'],sf=k['sf'],slo=k['slo'] if b==0 or k['msteer'] is None else k['msteer'])
         elif how=='low': y=y+fill(B[b],own,rate,n,k['g'][b]*G,int(k['F'][b]*G),k['V']*G,Lm=k['lLm'],W=k['lW'],att=k['latt'],sur=k['lsur'],pen=k['lpen'],lam=k['lam'],low=2 if k['fc'][0]>400 else 1)
         else: y=y+fill(B[b],own,rate,n,k['g'][b]*G,int(k['F'][b]*G),k['V']*G,Lm=k['Lm'],W=k['W'],slack=k['sl'],sur=k['sur'],pen=k['pen'],lam=k['lam'],log=log)
