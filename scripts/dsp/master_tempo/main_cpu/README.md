@@ -28,3 +28,8 @@ Running (needs gcc; for the load also gcc-sh-elf and awk)
 The speed for a key shift is the inverse pitch ratio. `../round5.py` renders the review clips.
 
 Next: the hook in MAIN between decoder and DSP, tested in the emulator with all other load. Not before Julius has listened.
+
+Knobs tried after review 5 (`meas2.py`, 16 cases, measured only; not re-reviewed): 2-3 times the weight on attack timing, splice cost,
+bass match or fade length changes the spectral error by under 0.5 dB. Attack timing scatter goes from 3.9 to 3.5 ms at best. Weighting drift 3 times
+costs up to 2 dB. So the tuning is near its limit; a clearer gain needs a new idea. Bass apart by the same measures: 1 to 2.6 dB more
+spectral error, and more than 3 dB missing at 450-850 Hz 1.1 % of the time against 0.0 %.
