@@ -31,7 +31,7 @@ def tmap(T,rate,n,V):
         L=b-a; v=min(V,.6*L,.6*L/rate); X+=[a/rate,a/rate+v]; Y+=[a,a+v]
     return np.array(X),np.array(Y)
 u=lambda z:z/np.maximum(np.abs(z),1e-12)
-def pv(x,own,MX,MY,rate,n,N,ov,g,F,V,guard=True,ref=None,steer=0.,sf=180.):
+def pv(x,own,MX,MY,rate,n,N,ov,g,F,V,guard=True,ref=None,steer=0.,sf=180.,slo=0.):
     """own: this band's attacks (source times). g: how far ahead of the attack a new piece starts, F: crossfade"""
     H=N//ov; w=np.hanning(N+1)[:-1]; Pd=2*N+H; xp=np.pad(x,((Pd,Pd+N),(0,0))); out=np.zeros((n+4*N,2)); k=np.arange(N//2+1)
     own=[t for t in own if t>g+SR//100]; A0=[-1e9]+[t-g for t in own]; fr=lambda s:np.fft.rfft(xp[s+Pd-N//2:s+Pd+N//2]*w[:,None],axis=0)
@@ -57,7 +57,7 @@ def pv(x,own,MX,MY,rate,n,N,ov,g,F,V,guard=True,ref=None,steer=0.,sf=180.):
             if ref is not None and steer and c>0:            # lean the phases towards the treble path, so both meet in step
                 q=ref[0].searchsorted(c,'right')-1; hs=int(round(ref[1][q]+c-ref[0][q]))
                 if q>=0 and hs+Pd-N//2>=0 and hs+Pd+N//2<=len(xp):
-                    X=(fr(hs)*(A*R[:,None]).conj()).sum(1); Ps=(np.abs(A)**2).sum(1); X=np.convolve(X,np.ones(3),'same'); psi=np.angle(X); d=steer*H/SR; R=R*np.exp(1j*np.clip(psi,-d,d)*np.clip((k*SR/N-sf)/60+.5,0,1))
+                    X=(fr(hs)*(A*R[:,None]).conj()).sum(1); Ps=(np.abs(A)**2).sum(1); X=np.convolve(X,np.ones(3),'same'); psi=np.angle(X); z_=np.clip((k*SR/N-sf)/60+.5,0,1); d=(steer*z_+slo*(1-z_))*H/SR; R=R*np.exp(1j*np.clip(psi,-d,d))
             Ap=A; s0=s; y=np.fft.irfft(A*R[:,None],axis=0)*w[:,None]*gn; q=i*H-N//2+N; 
             if q<0 or q+N>len(buf): continue
             buf[q:q+N]+=y; nm[q:q+N]+=w*w
@@ -113,9 +113,9 @@ def fill(x,own,rate,n,g,F,V,Lm=20.,W=6.,att=8.,slack=3.,sur=0.,pen=.008,low=Fals
         if not last: z=z[:E-F]
         out[oa:oa+len(z)]+=z
     return out[:n]
-DEF=dict(lev=0.,steer=0.,sf=180.,steep=3.3,lam=0.,lowmid=False,how=('low','fill','fill'),allhi=False,lLm=28.,lW=14.,latt=10.,lsur=22.,lpen=.004,sur=0.,pen=.008,Lm=20.,W=6.,sl=3.,fc=(250,),N=(2048,512,512),ov=4,g=(10.,2.5,1.5),F=(8.,1.5,1.),V=25.,th=(6,6,5),rel=(.1,.1,.08))
+DEF=dict(slo=0.,lev=0.,steer=0.,sf=180.,steep=3.3,lam=0.,lowmid=False,how=('low','fill','fill'),allhi=False,lLm=28.,lW=14.,latt=10.,lsur=22.,lpen=.004,sur=0.,pen=.008,Lm=20.,W=6.,sl=3.,fc=(250,),N=(2048,512,512),ov=4,g=(10.,2.5,1.5),F=(8.,1.5,1.),V=25.,th=(6,6,5),rel=(.1,.1,.08))
 def pins(x,k):
-    m=x.sum(1)/2; fc=k['fc']; D=[detect(m,None,min(160,fc[0]),12,k['th'][0],k['rel'][0])]
+    m=x.sum(1)/2; fc=k['fc'] or (350,); D=[detect(m,None,min(160,fc[0]),12,k['th'][0],k['rel'][0])]
     D.append(detect(m,250,2500,8,k['th'][1],k['rel'][1]))
     D.append(detect(m,max(fc[-1],2500),None,6,k['th'][2],k['rel'][2])); D=[[t for t,_ in d] for d in D]
     # one pin per event: attacks of several bands within 20 ms share the earliest time
@@ -129,7 +129,7 @@ def lock(x,rate,full=False,**kw):
     log=[]
     for b in range(nb)[::-1]:
         own=[t for t,p in zip(T,P) if (b==0 and (0 in p[1] or (k['lowmid'] and 1 in p[1]))) or (b==nb-1 and (2 in p[1] or nb==2 or k['allhi'])) or (0<b<nb-1 and 1 in p[1])]; how=k['how'][b]
-        if how=='pv': y=y+pv(B[b],own,MX,MY,rate,n,k['N'][b],k['ov'],k['g'][b]*G,int(k['F'][b]*G),k['V']*G,ref=(np.array([q[0] for q in sorted(log)]),np.array([q[1] for q in sorted(log)])) if log else None,steer=k['steer'],sf=k['sf'])
+        if how=='pv': y=y+pv(B[b],own,MX,MY,rate,n,k['N'][b],k['ov'],k['g'][b]*G,int(k['F'][b]*G),k['V']*G,ref=(np.array([q[0] for q in sorted(log)]),np.array([q[1] for q in sorted(log)])) if log else None,steer=k['steer'],sf=k['sf'],slo=k['slo'])
         elif how=='low': y=y+fill(B[b],own,rate,n,k['g'][b]*G,int(k['F'][b]*G),k['V']*G,Lm=k['lLm'],W=k['lW'],att=k['latt'],sur=k['lsur'],pen=k['lpen'],lam=k['lam'],low=2 if k['fc'][0]>400 else 1)
         else: y=y+fill(B[b],own,rate,n,k['g'][b]*G,int(k['F'][b]*G),k['V']*G,Lm=k['Lm'],W=k['W'],slack=k['sl'],sur=k['sur'],pen=k['pen'],lam=k['lam'],log=log)
     if k['lev']:                                         # hold the level where the two paths meet

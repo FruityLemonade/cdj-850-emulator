@@ -48,3 +48,5 @@ Tracks, clips and firmware are private: never commit them.
 
 Voice correction was dropped (Julius prefers music without it). `pinned/` is a new prototype that keeps every detected hit in its exact place.
 Typical hats and kicks are tighter than slim's, best at +50 %, but slim still has cleaner bass and vocals. See `reviews/round-8-9-pinned.md`.
+
+Round 10 (second version of pinned): now level with or slightly ahead of slim on drums and extremes; slim still first on bass and vocals. See `reviews/round-10-pinned.md`.
