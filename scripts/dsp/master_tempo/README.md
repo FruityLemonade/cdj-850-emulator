@@ -52,3 +52,5 @@ Typical hats and kicks are tighter than slim's, best at +50 %, but slim still ha
 Round 10 (second version of pinned): now level with or slightly ahead of slim on drums and extremes; slim still first on bass and vocals. See `reviews/round-10-pinned.md`.
 
 Rounds 11 and 12 (held notes without splices): the streaks go, but the blind reviews rank it below round 10 on drums and below slim on voices. See `reviews/round-11-12-smooth-notes.md`.
+
+**Current candidate (round 14):** round 10 for drums, one steady vocoder for voices (`pinned/blend.py`). Julius's ears, review 13 and the load estimate: `reviews/round-13-14-combined.md`. No firmware.

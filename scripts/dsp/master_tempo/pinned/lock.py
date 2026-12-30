@@ -80,6 +80,11 @@ def _best(m,c0,c1,L0,L1,W,st,Ls,pen,sub,pm,lam):
             v=a/np.sqrt(e*f)-.3*abs(np.log(e/f))-pen*(L-L0)+(lam*pm[L-L0] if len(pm)>0 else 0.)
             if v>b: b=v;bc=c;bL=L
     return b,bc,bL
+COUNT=[0,0]; FAST=[0]
+def best2(m,c0,c1,L0,L1,W,st,Ls,pen,sub,pm,lam):
+    '''coarse look on a rough grid, then a fine one around the winner; about a fifteenth of the work of the full search'''
+    COUNT[1]+=1; n1=max(1,(c1-c0+63)//64)*((L1-L0)//4+1)*(W//4); b,c,L=_best(m,c0,c1,L0,L1,W,64,4,pen,4,pm,lam); ca,cb=max(c0,c-40),min(max(c1,c0+1),c+41); la,lb=max(L0,L-3),min(L1,L+3); COUNT[0]+=n1+((cb-ca+7)//8)*(lb-la+1)*(W//2)
+    b,c_,L_=_best(m,ca,cb,la,lb,W,8,1,pen,2,pm[la-L0:] if len(pm) else pm,lam); return b,c_,L_
 def fill(x,own,rate,n,g,F,V,Lm=20.,W=6.,att=8.,slack=3.,sur=0.,pen=.008,low=False,pg=True,lam=0.,log=None):
     """treble: time domain. Between two pins the missing or spare time is made up by a few joins, each where the sound matches best"""
     m=x.sum(1); N=len(x); out=np.zeros((n+SR,2)); W=int(W*G); att=int(att*G); sl=int(slack*G)
@@ -103,7 +108,7 @@ def fill(x,own,rate,n,g,F,V,Lm=20.,W=6.,att=8.,slack=3.,sur=0.,pen=.008,low=Fals
                     b=m[max(0,q-s0-e_):max(0,q-s0-e_+w)]
                     if len(b)==len(a): pm[e_]=2*(a@b)/(a@a+b@b+1e-9)-1
                 pm=np.interp(np.arange(len(pm)),np.arange(0,len(pm),st_),pm[::st_])
-            s_,c,L=_best(m,c0,c1,int(round(L))-fl,int(round(L))+fb,W,*(((64,8,pen/G,8) if low==1 else (32,4,pen/G,4)) if low else (16,2,pen/G,2)),pm,lam); o=po+c-ps; ns=c-L; done+=L
+            s_,c,L=(best2 if FAST[0] else _best)(m,c0,c1,int(round(L))-fl,int(round(L))+fb,W,*(((64,8,pen/G,8) if low==1 else (32,4,pen/G,4)) if low else (16,2,pen/G,2)),pm,lam); o=po+c-ps; ns=c-L; done+=L
             if o>=E or c<ps: break
             q=take(ns,ns+E-o); w=min(W,E-o); a=z[o:o+w].sum(1); b=q[:w].sum(1); r=np.clip(2*(a@b)/(a@a+b@b+1e-12),-.3,1); gn=1/np.sqrt(f*f+(1-f)**2+2*f*(1-f)*r)
             z[o:o+w]=z[o:o+w]*((1-f)*gn)[:w,None]+q[:w]*(f*gn)[:w,None]; z[o+w:]=q[w:]; po,ps=o,ns
