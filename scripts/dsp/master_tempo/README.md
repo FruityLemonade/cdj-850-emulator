@@ -56,3 +56,5 @@ Rounds 11 and 12 (held notes without splices): the streaks go, but the blind rev
 **Current candidate (round 14):** round 10 for drums, one steady vocoder for voices (`pinned/blend.py`). Julius's ears, review 13 and the load estimate: `reviews/round-13-14-combined.md`. No firmware.
 
 **Newest (round 15):** the same sound as one complete C program, `engine/` (start with its README). Results, load and open faults: `reviews/round-15-c-version.md`. Still no firmware, by Julius's wish.
+
+**Round 16:** vocals cost about a quarter less, limiter gentler: `reviews/round-16-lighter-vocals.md`.
