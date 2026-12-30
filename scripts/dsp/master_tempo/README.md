@@ -1,7 +1,7 @@
 # Master Tempo prototypes
 
 Python prototypes of a better time-stretcher for the CDJ-850 DSP. Goal: Master Tempo clean enough
-for key shifting. **No DSP code or firmware exists yet**; Julius compares by ear first.
+for key shifting. **No firmware exists yet**; Julius compares by ear first.
 
 ## Where the work stands
 Loop: blind review of rendered clips, a coder fixes the criticisms, the clips are reviewed again.
@@ -12,7 +12,8 @@ Loop: blind review of rendered clips, a coder fixes the criticisms, the clips ar
 | Option 2, waveform matching | `algs.wsola2(x, rate, wp=10)` | first in review 1, near tie for second in review 2 |
 | Option 3, phase vocoder | `algs.pv2(x, rate, split_reset=True)` | tied last: soft attacks |
 | Combined bands | `algs.hybrid2(x, rate, fc=150)` | tied last, dropped |
-| Planned splicing | `algs2.cand1(x, rate)` | **first in reviews 2, 3 and 4, current candidate** |
+| Planned splicing | `algs2.cand1(x, rate)` | **first in reviews 2, 3 and 4** |
+| Slim planned splicing | `main_cpu/planned.c` (C) | **level with the full one in review 5, current candidate**, about 24-31 % of the MAIN CPU by estimate |
 | Planned splicing, spectral join below 1 kHz | `algs2.cand2(x, rate)` | near tie for second in review 2: weaker mids and some hits |
 
 `reviews/` holds each review and coder report. Nobody has judged the versions by ear yet.
@@ -21,8 +22,7 @@ See also `reviews/related-cdj350-bass-apart.md`: a similar method that runs on t
 
 **Next steps**
 1. Julius listens. No firmware before that.
-2. Shrink `cand1` for the DSP: its mismatch table needs about 35K words, and compute could reach 75-150 MIPS
-   (estimates, see `reviews/coder-1.md`). Try a coarser lag grid and one search direction, then re-review.
+2. Done: `cand1` slimmed for the MAIN CPU instead of the DSP, see `main_cpu/README.md`. Next is a hook in MAIN, tested in the emulator.
 3. Round 3 tested a vocal break: `cand1` first again, but a light roughness at each splice remains on held notes.
    If Julius hears it, that is the next quality target.
 4. Still untested: piano, larger shifts, and tempo plus key together.
@@ -37,7 +37,7 @@ them there and adjust the paths. Python needs numpy, scipy, numba and soundfile.
   addressing fix of PR 92, or stock sounds worse than a real deck. The output has left and right swapped.
 - **Clips:** `render.py` (tempo) and `key.py` (key shift: stretch by the inverse ratio, then resample).
   `blind.py` gives them random letters for a reviewer. `round2.py` renders and letters round 2,
-  with Rubber Band (`pip install pedalboard`) as a yardstick; `round3.py` does the vocal break and `round4.py` adds Bass apart, built with gcc from their repository.
-- **Measures:** `ev.py` and `mets.py`; the reviewer's own are in `review/`, `review2/`, `review3/` and `review4/`; `syn.py` uses synthetic tones.
+  with Rubber Band (`pip install pedalboard`) as a yardstick; `round3.py` does the vocal break and `round4.py` adds Bass apart, built with gcc from their repository. `round5.py` compares the slim version.
+- **Measures:** `ev.py` and `mets.py`; the reviewer's own are in `review/`, `review2/`, `review3/`, `review4/` and `review5/`; `syn.py` uses synthetic tones.
 
 Tracks, clips and firmware are private: never commit them.
