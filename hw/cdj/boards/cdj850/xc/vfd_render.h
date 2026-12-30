@@ -149,6 +149,8 @@ static uint8_t fl_glyph(unsigned char ch, int row)
                      row == 1 || row == 5 ? 4 : 0;
     case '=': return row == 2 || row == 4 ? 31 : 0;
     case '|': return 4;
+    case '>': return row < 4 ? 16 >> row : 16 >> (6 - row);
+    case '<': return row < 4 ? 2 << row : 2 << (6 - row);
     case '!': return row == 5 ? 0 : 4;
     case 0xa9: case 0xad: case 0xae: return 0;
     case 0x04: {
@@ -579,7 +581,7 @@ static int fl_glyph_width(unsigned char ch)
     switch (ch) {
     case 0xa9: case 0xad: case 0xae: return 0;
     case '|': case '!': return 1;
-    case '[': case ']': case 'c': case 'j': case 'k': return 4;
+    case '[': case ']': case 'c': case 'j': case 'k': case '<': case '>': return 4;
     case 'I': case 'i': case 'l': return 3;
     case ' ': return 2;
     case '.': case ':': return 1;
