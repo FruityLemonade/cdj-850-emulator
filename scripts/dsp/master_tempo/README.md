@@ -43,3 +43,8 @@ them there and adjust the paths. Python needs numpy, scipy, numba and soundfile.
 - **Measures:** `ev.py` and `mets.py`; the reviewer's own are in `review/`, `review2/`, `review3/`, `review4/` and `review5/`; `syn.py` uses synthetic tones.
 
 Tracks, clips and firmware are private: never commit them.
+
+## Latest: pinned (rounds 8 and 9)
+
+Voice correction was dropped (Julius prefers music without it). `pinned/` is a new prototype that keeps every detected hit in its exact place.
+Typical hats and kicks are tighter than slim's, best at +50 %, but slim still has cleaner bass and vocals. See `reviews/round-8-9-pinned.md`.
