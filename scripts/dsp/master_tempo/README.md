@@ -17,6 +17,8 @@ Loop: blind review of rendered clips, a coder fixes the criticisms, the clips ar
 
 `reviews/` holds each review and coder report. Nobody has judged the versions by ear yet.
 
+See also `reviews/related-cdj350-bass-apart.md`: a similar method that runs on the MAIN CPU instead of the DSP.
+
 **Next steps**
 1. Julius listens. No firmware before that.
 2. Shrink `cand1` for the DSP: its mismatch table needs about 35K words, and compute could reach 75-150 MIPS
