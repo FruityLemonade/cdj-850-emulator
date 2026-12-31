@@ -111,8 +111,48 @@ static const uint8_t fl_lowercase[26][7] = {
     {0,0,17,17,15,1,14}, {0,0,31,2,4,8,31},
 };
 
+/* Codes 0x80..0x9C: small capitals, read dot by dot from the same video as
+ * the widths below. The panel has no small digits. */
+static const uint8_t fl_small[29][7] = {
+    {0,0,0,0,0,17,31}, /* low bracket */
+    {0,8,28,28,20,20,0}, /* A */
+    {0,24,20,24,20,24,0}, /* B */
+    {0,12,16,16,16,12,0}, /* C */
+    {0,24,20,20,20,24,0}, /* D */
+    {0,24,16,24,16,24,0}, /* E */
+    {0,24,16,24,16,16,0}, /* F */
+    {0,28,16,20,20,28,0}, /* G */
+    {0,20,20,28,20,20,0}, /* H */
+    {0,16,16,16,16,16,0}, /* I */
+    {0,14,4,4,20,8,0}, /* J */
+    {0,20,20,24,20,20,0}, /* K */
+    {0,16,16,16,16,28,0}, /* L */
+    {0,20,28,20,20,20,0}, /* M */
+    {0,18,26,22,18,18,0}, /* N */
+    {0,8,20,20,20,8,0}, /* O */
+    {0,24,20,24,16,16,0}, /* P */
+    {0,8,20,20,20,10,0}, /* Q */
+    {0,24,20,24,20,20,0}, /* R */
+    {0,24,16,24,8,24,0}, /* S */
+    {0,28,8,8,8,8,0}, /* T */
+    {0,20,20,20,20,28,0}, /* U */
+    {0,20,20,20,20,8,0}, /* V */
+    {0,20,20,20,28,20,0}, /* W */
+    {0,20,20,8,20,20,0}, /* X */
+    {0,20,20,8,8,8,0}, /* Y */
+    {0,28,4,8,16,28,0}, /* Z */
+    {24,16,16,16,16,16,24}, /* [ */
+    {24,8,8,8,8,8,24}, /* ] */
+};
+static const uint8_t fl_small_width[29] = {
+    5,3,3,3,3,2,2,3,3,1,4,3,3,3,4,3,3,4,3,2,3,3,3,3,3,3,3,2,2
+};
+
 static uint8_t fl_glyph(unsigned char ch, int row)
 {
+    if (ch >= 0x80 && ch <= 0x9c) {
+        return fl_small[ch - 0x80][row];
+    }
     if (ch >= 'a' && ch <= 'z') {
         return fl_lowercase[ch - 'a'][row];
     }
@@ -123,6 +163,10 @@ static uint8_t fl_glyph(unsigned char ch, int row)
         return fl_alphabet[10 + ch - 'A'][row];
     }
     switch (ch) {
+    case 0xc4: case 0xd6: case 0xdc:
+        return row == 0 ? 10 : fl_alphabet[ch == 0xc4 ? 10 : ch == 0xd6 ? 24 : 30][row];
+    case 0xe4: case 0xf6: case 0xfc:
+        return row == 0 ? 10 : fl_lowercase[ch == 0xe4 ? 0 : ch == 0xf6 ? 14 : 20][row];
     case ' ': return 0;
     case '.': return row == 6 ? 4 : 0;
     case ':': return row == 2 || row == 5 ? 4 : 0;
@@ -143,6 +187,16 @@ static uint8_t fl_glyph(unsigned char ch, int row)
                       row == 1 || row == 3 ? 4 : 0;
     case '*': return row == 3 ? 31 : row == 2 || row == 4 ? 10 :
                      row == 1 || row == 5 ? 4 : 0;
+    case '=': return row == 2 || row == 4 ? 31 : 0;
+    case '|': return 4;
+    case '>': return row < 4 ? 16 >> row : 16 >> (6 - row);
+    case '<': return row < 4 ? 2 << row : 2 << (6 - row);
+    case '!': return row == 5 ? 0 : 4;
+    case 0xa9: case 0xad: case 0xae: return 0;
+    case 0x04: {
+        static const uint8_t star[] = {4,4,31,14,14,27,17};
+        return star[row];
+    }
     case '+': return row == 3 ? 14 : row >= 1 && row <= 5 ? 4 : 0;
     case '%': return row == 0 || row == 6 ? 17 : 1 << (row * 4 / 6);
     default: return row == 0 ? 14 : row == 1 ? 17 :
@@ -551,18 +605,26 @@ static void fl_pitch_range(FlCanvas *c, int range, bool active)
     }
 }
 
-/* Browser glyph widths measured in IMG_2292: [=4, I=3, ordinary
+/* 'j', 'k', '|' and the codes without dots (0xAD and others move the pen by
+ * one column) come from a video of every code between two '|' on the panel.
+ * Browser glyph widths measured in IMG_2292: [=4, I=3, ordinary
  * capitals=5. A single dark column separates cells. Keep the stored 5-bit
  * row masks, trimming their margins instead of stretching narrow glyphs. */
 static int fl_glyph_left(unsigned char ch)
 {
-    return ch == 'I' || ch == 'i' || ch == 'l' ? 1 : ch == '.' || ch == ':' ? 2 : 0;
+    return ch == 'I' || ch == 'i' || ch == 'l' ? 1 :
+           ch == '.' || ch == ':' || ch == '|' || ch == '!' ? 2 : 0;
 }
 
 static int fl_glyph_width(unsigned char ch)
 {
+    if (ch >= 0x80 && ch <= 0x9c) {
+        return fl_small_width[ch - 0x80];
+    }
     switch (ch) {
-    case '[': case ']': case 'c': return 4;
+    case 0xa9: case 0xad: case 0xae: return 0;
+    case '|': case '!': return 1;
+    case '[': case ']': case 'c': case 'j': case 'k': case '<': case '>': return 4;
     case 'I': case 'i': case 'l': return 3;
     case ' ': return 2;
     case '.': case ':': return 1;
@@ -600,14 +662,23 @@ static void fl_playing_matrix(uint8_t dots[FL_ROWS][FL_COLS], const FlState *s)
 {
     static const uint8_t note[] = {12,10,10,10,24,56,48};
     static const uint8_t person[] = {14,14,14,4,31,31};
-    if (s->rows[0][0]) {
+    if (s->playing.no_icons) {
+        /* From photos of a loaded track: text starts at column 1. */
+        for (int r = 0; r < 2; r++) {
+            bool selected = (s->tags[r] & 0x20) != 0;
+            if (selected) memset(dots[r * 9], 1, 9 * FL_COLS);
+            fl_matrix_text(dots, 1, r ? 11 : 1, s->rows[r], selected);
+        }
+    } else if (s->rows[0][0]) {
         for (int y = 0; y < 9; y++) memset(dots[y], 1, FL_COLS);
         for (int y = 0; y < 7; y++)
             for (int x = 0; x < 7; x++)
                 dots[y+1][x] = !(note[y] & (64 >> x));
         fl_matrix_text(dots, 8, 1, s->rows[0], true);
     }
-    if (s->playing.title_info_known) {
+    if (s->playing.no_icons) {
+        /* both rows are drawn */
+    } else if (s->playing.title_info_known) {
         fl_matrix_text(dots, 8, 11, s->rows[1], false);
     } else if (s->playing.artist_known) {
         for (int y = 0; y < 6; y++)

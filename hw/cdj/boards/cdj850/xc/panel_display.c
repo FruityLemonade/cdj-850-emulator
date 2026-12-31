@@ -82,6 +82,7 @@ static void try_publish_text(PanelDisplay *display, PanelDisplayUpdate update,
             uint8_t ch = payload[pos + 5 + i];
 
             next.rows[row][i] = ch >= 0x20 && ch <= 0x7e ? (char)ch : '.';
+            next.text[row][i] = ch ? (char)ch : '.';
         }
         pos += 5 + len;
     }
@@ -89,7 +90,7 @@ static void try_publish_text(PanelDisplay *display, PanelDisplayUpdate update,
     bool changed = header_changed(display) ||
                    memcmp(next.tags, display->state.tags, sizeof(next.tags)) ||
                    memcmp(next.attrs, display->state.attrs, sizeof(next.attrs)) ||
-                   memcmp(next.rows, display->state.rows, sizeof(next.rows));
+                   memcmp(next.text, display->state.text, sizeof(next.text));
 
     memcpy(next.header, display->pending_header, sizeof(next.header));
     /* Loaded-track row 2 carries either the artist (0x07) or the info_order
@@ -98,8 +99,10 @@ static void try_publish_text(PanelDisplay *display, PanelDisplayUpdate update,
                                 next.attrs[1][0] == 0x07 && next.rows[1][0];
     next.playing.title_info_known = next.header[2] == 0x0a &&
                                     next.attrs[1][0] == 0x0d && next.rows[1][0];
+    /* Header byte 4 is 0 when the view has no icon column. */
+    next.playing.no_icons = next.header[2] == 0x0a && next.header[4] == 0;
     if (next.playing.artist_known) {
-        memcpy(next.playing.artist, next.rows[1], sizeof(next.playing.artist));
+        memcpy(next.playing.artist, next.text[1], sizeof(next.playing.artist));
     } else {
         next.playing.artist[0] = '\0';
     }

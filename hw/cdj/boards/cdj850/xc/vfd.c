@@ -306,6 +306,7 @@ void vfd_note_playing(const Cdj850Playing *playing)
     const Cdj850Playing *cur = &vfd.display.playing;
 
     if (cur->title_info_known == playing->title_info_known &&
+        cur->no_icons == playing->no_icons &&
         cur->artist_known == playing->artist_known &&
         (!playing->artist_known ||
          strncmp(cur->artist, playing->artist, sizeof(cur->artist)) == 0) &&

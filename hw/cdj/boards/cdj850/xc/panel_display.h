@@ -19,7 +19,8 @@ typedef struct PanelDisplayState {
     uint8_t header[PANEL_FRAME_LEN];
     uint8_t tags[PANEL_DISP_ROWS];
     uint8_t attrs[PANEL_DISP_ROWS][3];
-    char rows[PANEL_DISP_ROWS][256];
+    char rows[PANEL_DISP_ROWS][256];    /* for logs: '.' for a byte that isn't ASCII */
+    char text[PANEL_DISP_ROWS][256];    /* as sent, for drawing */
     unsigned updates;
     Cdj850Time time;
     Cdj850Pitch pitch;

@@ -97,6 +97,13 @@ int main(void) {
     assert(playing_dots[26][0] == 1);
     assert(playing_dots[25][99] == 1 && playing_dots[24][99] == 0);
     assert(playing_dots[26][99] == 0);
+    /* Without the icon column, rows start at column 1 (photo of a CDJ-850). */
+    FlState flat = {.mode = 0x0a, .has_text = true, .playing.no_icons = true, .tags = {0x25, 2, 3}};
+    strcpy(flat.rows[0], "|"); strcpy(flat.rows[1], "|\x04");
+    memset(playing_dots, 0, sizeof(playing_dots));
+    fl_playing_matrix(playing_dots, &flat);
+    assert(playing_dots[1][0] == 1 && playing_dots[1][1] == 0 && playing_dots[1][99] == 1);
+    assert(playing_dots[11][0] == 0 && playing_dots[11][1] == 1 && playing_dots[11][5] == 1);
     s.playing.strips_known = true;
     s.playing.memory[0] = 1;
     s.playing.position[99] = 1;

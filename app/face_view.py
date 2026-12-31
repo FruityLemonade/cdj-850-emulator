@@ -105,7 +105,11 @@ class FaceDeckView:
     def rescale(self, scale, ratio):
         self.scale, self.ratio = scale, ratio
         self.art = make_face_art(self.px, self.face, f"DECK {self.number}")
-        self.body = gfx.surface(self.art.body())
+        # 32 bits a pixel, as the window has: every blit onto it is then a copy.
+        self.body = gfx.surface(self.art.body(), pygame.Surface((1, 1), depth=32))
+        self.jogs = {}                  # phase -> the jog and its centre on the body, opaque
+        self.jog_stale = False
+        self.cap = gfx.surface(self.art.slider_cap()) if self.slider else None
         self.surf = self.body.copy()
         x0, y0, x1, y1 = [round(v * self.px) for v in self.face.lcd]
         self.lcd_size = (x1 - x0, y1 - y0)
@@ -142,11 +146,22 @@ class FaceDeckView:
         self.dirty.append(pygame.Rect(pos, img.size))
 
     def _draw_jog(self):
-        img, pos = self.art.jog_sprite(self.jog.angle % self.art.JOG_PHASES)
-        self.jog_layer = (gfx.surface(img), pos)
-        self.dirty.append(pygame.Rect(pos, self.jog_layer[0].get_size()))
+        phase = int(self.jog.angle % self.art.JOG_PHASES)
+        if phase not in self.jogs:
+            self.jogs[phase] = self._jog_layer(phase)
+        self.jog_layer = self.jogs[phase]
+        self.dirty.append(pygame.Rect(self.jog_layer[1], self.jog_layer[0].get_size()))
         if getattr(self.art, "CENTRE_PHASES", 1) > 1:
             self._draw_centre()
+
+    def _jog_layer(self, phase):
+        """The jog on the body, opaque: blending it again for every mouse move
+        is what a redraw's time goes on. A new phase costs that once."""
+        img, pos = self.art.jog_sprite(phase)
+        rect = pygame.Rect(pos, img.size).clip(self.body.get_rect())
+        layer = self.body.subsurface(rect).copy()
+        layer.blit(gfx.surface(img), (pos[0] - rect.x, pos[1] - rect.y))
+        return layer, rect.topleft
 
     def _draw_jog_ring(self):
         if self.jog_ring and any(self.jog_ring):
@@ -163,9 +178,8 @@ class FaceDeckView:
         if not self.slider:
             self.cap_layer = None
             return
-        sprite = gfx.surface(self.art.slider_cap())
-        self.cap_layer = (sprite, self.art.cap_pos(self.slider.pos))
-        self.dirty.append(pygame.Rect(self.cap_layer[1], sprite.get_size()))
+        self.cap_layer = (self.cap, self.art.cap_pos(self.slider.pos))
+        self.dirty.append(pygame.Rect(self.cap_layer[1], self.cap.get_size()))
 
     def _move_cap(self, y):
         top, bottom = self.face.slider[1:3]
@@ -244,10 +258,18 @@ class FaceDeckView:
         s.set_clip(None)
 
     def compose(self):
+        if self.jog_stale:
+            self.jog_stale = False
+            self._draw_jog()
         bounds = self.surf.get_rect()
-        rects = [r.clip(bounds) for r in self.dirty]
+        rects = []
+        for r in self.dirty:            # several moves of one control are one redraw
+            r = r.clip(bounds)
+            while (hit := r.collidelist(rects)) >= 0:
+                r = r.union(rects.pop(hit))
+            if r.w and r.h:
+                rects.append(r)
         self.dirty = []
-        rects = [r for r in rects if r.w and r.h]
         for r in rects:
             self._redraw(r)
         return rects
@@ -283,7 +305,9 @@ class FaceDeckView:
         frame = self.screen.take_frame()
         if frame is None:
             if self.warm:
-                self.art.jog_sprite(self.warm.pop(0))
+                phase = self.warm.pop(0)
+                if phase not in self.jogs:
+                    self.jogs[phase] = self._jog_layer(phase)
             return
         shown = frame.get("face")
         if shown is not None and shown.size == self.lcd_size:
@@ -388,7 +412,7 @@ class FaceDeckView:
             angle = _angle(x, y, self.face.jog)
             self.jog.turn(_turned(angle, self.grab_jog), time.monotonic())
             self.grab_jog = angle
-            self._draw_jog()
+            self.jog_stale = True
             return
         if self.turning is None:
             return
@@ -423,7 +447,7 @@ class FaceDeckView:
             self._set_vinyl_speed(self.vinyl_speed + sign * VINYL_WHEEL_STEP)
         elif self._in_jog(x, y):
             self.jog.nudge(4.0 * sign, time.monotonic())
-            self._draw_jog()
+            self.jog_stale = True
         else:
             self._turn_select(-sign)
 
