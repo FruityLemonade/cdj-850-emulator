@@ -662,14 +662,23 @@ static void fl_playing_matrix(uint8_t dots[FL_ROWS][FL_COLS], const FlState *s)
 {
     static const uint8_t note[] = {12,10,10,10,24,56,48};
     static const uint8_t person[] = {14,14,14,4,31,31};
-    if (s->rows[0][0]) {
+    if (s->playing.no_icons) {
+        /* From photos of a loaded track: text starts at column 1. */
+        for (int r = 0; r < 2; r++) {
+            bool selected = (s->tags[r] & 0x20) != 0;
+            if (selected) memset(dots[r * 9], 1, 9 * FL_COLS);
+            fl_matrix_text(dots, 1, r ? 11 : 1, s->rows[r], selected);
+        }
+    } else if (s->rows[0][0]) {
         for (int y = 0; y < 9; y++) memset(dots[y], 1, FL_COLS);
         for (int y = 0; y < 7; y++)
             for (int x = 0; x < 7; x++)
                 dots[y+1][x] = !(note[y] & (64 >> x));
         fl_matrix_text(dots, 8, 1, s->rows[0], true);
     }
-    if (s->playing.title_info_known) {
+    if (s->playing.no_icons) {
+        /* both rows are drawn */
+    } else if (s->playing.title_info_known) {
         fl_matrix_text(dots, 8, 11, s->rows[1], false);
     } else if (s->playing.artist_known) {
         for (int y = 0; y < 6; y++)

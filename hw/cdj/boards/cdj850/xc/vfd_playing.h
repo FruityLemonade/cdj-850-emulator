@@ -11,6 +11,7 @@
 typedef struct Cdj850Playing {
     bool artist_known;
     bool title_info_known;
+    bool no_icons;      /* rows start at the left edge, without note and person */
     char artist[256];
     bool waveform_known;
     /* Lit dots per column, bit CDJ850_OVERVIEW_ROWS - 1 at the top. */

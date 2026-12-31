@@ -1062,8 +1062,8 @@ static void panel_publish_display(const PanelDisplayState *state,
         if (field == PANEL_DISPLAY_ROWS) {
             vfd_note_panel_tags(state->tags);
         }
-        vfd_note_panel_text(state->header[2], state->rows[0],
-                            state->rows[1], state->rows[2]);
+        vfd_note_panel_text(state->header[2], state->text[0],
+                            state->text[1], state->text[2]);
     }
     /* Keep frequently changing playback diagnostics out of ordinary logs. */
     bool quiet = field == PANEL_DISPLAY_TIME || field == PANEL_DISPLAY_PLAYING;
